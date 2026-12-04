@@ -1,22 +1,216 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
 
 import { ChatList } from './chat-list';
+import { ChatResponse } from '../../services/models/chat-response';
+import { ChatService } from '../../services/services/chat.service';
+import { UserService } from '../../services/services/user.service';
+import { KeycloakService } from '../../utils/keycloak/keycloak-service';
+
+function chat(overrides: Partial<ChatResponse>): ChatResponse {
+  return {
+    Id: 'chat-id',
+    name: 'Conversation',
+    lastMessage: 'Hello',
+    lastMessageTime: new Date('2026-01-01T10:00:00Z').toString(),
+    ...overrides,
+  };
+}
+
+const UNREAD_ONE = chat({ Id: 'chat-1', name: 'Ada Lovelace', unreadCount: 2 });
+const READ_ONE = chat({ Id: 'chat-2', name: 'Grace Hopper', unreadCount: 0 });
+const UNREAD_TWO = chat({ Id: 'chat-3', name: 'Alan Turing', unreadCount: 1 });
 
 describe('ChatList', () => {
-  let component: ChatList;
   let fixture: ComponentFixture<ChatList>;
+  let root: HTMLElement;
+
+  const userService = {
+    getAllUsersExceptSelf: () => of([]),
+  };
+  const chatService = {
+    createChat: () => of({ response: 'created-chat' }),
+  };
+  const keycloakService = {
+    userId: 'current-user',
+  };
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [ChatList],
+      providers: [
+        { provide: UserService, useValue: userService },
+        { provide: ChatService, useValue: chatService },
+        { provide: KeycloakService, useValue: keycloakService },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(ChatList);
-    component = fixture.componentInstance;
-    await fixture.whenStable();
+    root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  function setChats(chats: ChatResponse[]): void {
+    fixture.componentRef.setInput('chats', chats);
+    fixture.detectChanges();
+  }
+
+  function filterRow(): HTMLElement | null {
+    return root.querySelector<HTMLElement>('.filter-row');
+  }
+
+  function filterChip(label: string): HTMLButtonElement {
+    const chip = Array.from(root.querySelectorAll<HTMLButtonElement>('.filter-chip'))
+      .find(candidate => normalize(candidate.textContent).startsWith(label));
+    if (!chip) {
+      throw new Error(`Filter chip "${label}" not found`);
+    }
+    return chip;
+  }
+
+  function filterChips(): HTMLButtonElement[] {
+    return Array.from(root.querySelectorAll<HTMLButtonElement>('.filter-chip'));
+  }
+
+  function normalize(value: string | null | undefined): string {
+    return (value ?? '').replace(/\s+/g, ' ').trim();
+  }
+
+  function renderedNames(): string[] {
+    return Array.from(root.querySelectorAll<HTMLElement>('.conversation-rows .row-name'))
+      .map(row => normalize(row.textContent));
+  }
+
+  function click(element: HTMLElement): void {
+    element.click();
+    fixture.detectChanges();
+  }
+
+  it('shows the All filter as active by default', () => {
+    setChats([UNREAD_ONE, READ_ONE]);
+
+    const all = filterChip('All');
+    const unread = filterChip('Unread');
+
+    expect(filterRow()).not.toBeNull();
+    expect(all.getAttribute('aria-pressed')).toBe('true');
+    expect(all.classList.contains('is-active')).toBe(true);
+    expect(unread.getAttribute('aria-pressed')).toBe('false');
+    expect(unread.classList.contains('is-active')).toBe(false);
+  });
+
+  it('keeps the conversation search and Favorites controls hidden', () => {
+    setChats([UNREAD_ONE]);
+
+    const search = root.querySelector<HTMLElement>('.search-control');
+    const favorites = filterChip('Favorites');
+
+    expect(search).not.toBeNull();
+    expect(search!.hasAttribute('hidden')).toBe(true);
+    expect(favorites.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('switches the rendered conversations when the filter changes', () => {
+    setChats([UNREAD_ONE, READ_ONE, UNREAD_TWO]);
+
+    expect(renderedNames()).toEqual(['Ada Lovelace', 'Grace Hopper', 'Alan Turing']);
+
+    click(filterChip('Unread'));
+
+    expect(renderedNames()).toEqual(['Ada Lovelace', 'Alan Turing']);
+    expect(filterChip('Unread').getAttribute('aria-pressed')).toBe('true');
+    expect(filterChip('All').getAttribute('aria-pressed')).toBe('false');
+
+    click(filterChip('All'));
+
+    expect(renderedNames()).toEqual(['Ada Lovelace', 'Grace Hopper', 'Alan Turing']);
+  });
+
+  it('shows the number of unread conversations on the Unread chip', () => {
+    setChats([
+      UNREAD_ONE,
+      chat({ Id: 'chat-4', name: 'Katherine Johnson', unreadCount: 5 }),
+      READ_ONE,
+    ]);
+
+    const unread = filterChip('Unread');
+
+    expect(normalize(unread.textContent)).toBe('Unread 2');
+    expect(normalize(unread.querySelector('.filter-count')?.textContent)).toBe('2');
+  });
+
+  it('renders the Unread chip without a count when nothing is unread', () => {
+    setChats([READ_ONE]);
+
+    const unread = filterChip('Unread');
+
+    expect(normalize(unread.textContent)).toBe('Unread');
+    expect(unread.querySelector('.filter-count')).toBeNull();
+  });
+
+  it('keeps the default empty state for the All filter', () => {
+    setChats([]);
+
+    expect(normalize(root.querySelector('.list-empty')?.textContent)).toContain('No conversations yet');
+    expect(normalize(root.querySelector('.list-empty')?.textContent)).toContain('Start one with the button above.');
+  });
+
+  it('shows a dedicated empty state without a Show all action for the Unread filter', () => {
+    setChats([READ_ONE]);
+
+    click(filterChip('Unread'));
+
+    const empty = root.querySelector<HTMLElement>('.list-empty');
+    expect(normalize(empty?.textContent)).toContain('No unread conversations');
+    expect(normalize(empty?.textContent)).not.toContain('Show all');
+    expect(root.querySelector('button.list-empty')).toBeNull();
+  });
+
+  it('reactively removes a conversation from Unread when its unread count clears', () => {
+    setChats([UNREAD_ONE, UNREAD_TWO]);
+
+    const selected: ChatResponse[] = [];
+    fixture.componentInstance.chatSelected.subscribe(chat => selected.push(chat));
+
+    click(filterChip('Unread'));
+    expect(renderedNames()).toEqual(['Ada Lovelace', 'Alan Turing']);
+
+    const unreadRow = Array.from(root.querySelectorAll<HTMLButtonElement>('.conversation-row'))
+      .find(row => normalize(row.querySelector('.row-name')?.textContent) === 'Ada Lovelace');
+    expect(unreadRow).toBeDefined();
+    click(unreadRow!);
+
+    expect(selected).toEqual([UNREAD_ONE]);
+
+    // Simulate the parent clearing the unread count for the selected conversation.
+    fixture.componentRef.setInput('chats', [{ ...UNREAD_ONE, unreadCount: 0 }, UNREAD_TWO]);
+    fixture.componentRef.setInput('selectedChatId', UNREAD_ONE.Id);
+    fixture.detectChanges();
+
+    expect(renderedNames()).toEqual(['Alan Turing']);
+    expect(normalize(filterChip('Unread').textContent)).toBe('Unread 1');
+  });
+
+  it('reactively adds a conversation to Unread when it becomes unread', () => {
+    setChats([READ_ONE]);
+
+    click(filterChip('Unread'));
+    expect(renderedNames()).toEqual([]);
+    expect(normalize(filterChip('Unread').textContent)).toBe('Unread');
+
+    setChats([{ ...READ_ONE, unreadCount: 3 }]);
+
+    expect(renderedNames()).toEqual(['Grace Hopper']);
+    expect(normalize(filterChip('Unread').textContent)).toBe('Unread 1');
+  });
+
+  it('hides the filter row while choosing a contact for a new conversation', () => {
+    setChats([UNREAD_ONE]);
+
+    click(root.querySelector<HTMLButtonElement>('.new-chat-button')!);
+
+    expect(root.querySelector<HTMLElement>('.future-controls')).toBeNull();
+    expect(filterRow()).toBeNull();
+    expect(filterChips()).toEqual([]);
   });
 });
