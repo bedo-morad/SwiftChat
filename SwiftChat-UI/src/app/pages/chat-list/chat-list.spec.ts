@@ -134,6 +134,15 @@ describe('ChatList', () => {
     expect(renderedNames()).toEqual(['Ada Lovelace', 'Grace Hopper', 'Alan Turing']);
   });
 
+  it('renders an empty preview for a chat with no last message', () => {
+    setChats([chat({ Id: 'chat-new', name: 'New Person', lastMessage: undefined })]);
+
+    expect(renderedNames()).toEqual(['New Person']);
+    const preview = normalize(root.querySelector<HTMLElement>('.conversation-rows .row-preview')?.textContent);
+    expect(preview).toBe('');
+    expect(preview).not.toContain('undefined');
+  });
+
   it('shows the number of unread conversations on the Unread chip', () => {
     setChats([
       UNREAD_ONE,

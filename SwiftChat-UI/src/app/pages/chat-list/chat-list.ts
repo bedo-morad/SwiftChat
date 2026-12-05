@@ -54,10 +54,13 @@ export class ChatList {
   }
 
   protected wrapMessage(lastMessage: string | undefined):string {
-    if (lastMessage && lastMessage.length <= 20) {
+    if (!lastMessage) {
+      return '';
+    }
+    if (lastMessage.length <= 20) {
       return lastMessage;
     }
-    return lastMessage?.substring(0, 17) + '...';
+    return lastMessage.substring(0, 17) + '...';
   }
 
   protected selectContact(contact: UserResponse) {
