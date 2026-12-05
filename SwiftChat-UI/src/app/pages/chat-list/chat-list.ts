@@ -1,10 +1,12 @@
-import {Component, input, InputSignal, output, signal} from '@angular/core';
+import {Component, computed, input, InputSignal, output, signal} from '@angular/core';
 import {ChatResponse} from '../../services/models/chat-response';
 import {DatePipe} from '@angular/common';
 import {UserResponse} from '../../services/models/user-response';
 import {UserService} from '../../services/services/user.service';
 import {ChatService} from '../../services/services/chat.service';
 import {KeycloakService} from '../../utils/keycloak/keycloak-service';
+
+type ChatFilter = 'all' | 'unread';
 
 @Component({
   selector: 'app-chat-list',
@@ -20,6 +22,10 @@ export class ChatList {
   typingChats = input<Set<string>>(new Set<string>());
   searchNewContact = signal(false);
   contacts = signal<Array<UserResponse>>([]);
+  activeFilter = signal<ChatFilter>('all');
+  private unreadChats = computed(() => this.chats().filter(chat => (chat.unreadCount ?? 0) > 0));
+  unreadChatCount = computed(() => this.unreadChats().length);
+  visibleChats = computed(() => this.activeFilter() === 'unread' ? this.unreadChats() : this.chats());
   chatSelected = output<ChatResponse>();
   constructor(
     private userService: UserService,
@@ -48,10 +54,13 @@ export class ChatList {
   }
 
   protected wrapMessage(lastMessage: string | undefined):string {
-    if (lastMessage && lastMessage.length <= 20) {
+    if (!lastMessage) {
+      return '';
+    }
+    if (lastMessage.length <= 20) {
       return lastMessage;
     }
-    return lastMessage?.substring(0, 17) + '...';
+    return lastMessage.substring(0, 17) + '...';
   }
 
   protected selectContact(contact: UserResponse) {
@@ -68,6 +77,7 @@ export class ChatList {
           senderId: this.keycloakService.userId,
           recipientId: contact.id
         }
+        this.activeFilter.set('all');
         this.searchNewContact.set(false);
         this.chatSelected.emit(chat);
       }
