@@ -6,6 +6,7 @@ import { ChatResponse } from '../../services/models/chat-response';
 import { ChatService } from '../../services/services/chat.service';
 import { MessageService } from '../../services/services/message.service';
 import { UserService } from '../../services/services/user.service';
+import { UserResponse } from '../../services/models/user-response';
 import { KeycloakService } from '../../utils/keycloak/keycloak-service';
 
 const CHATS: ChatResponse[] = [
@@ -25,19 +26,28 @@ const CHATS: ChatResponse[] = [
   },
 ];
 
+const CONTACT: UserResponse = {
+  id: 'user-3',
+  firstName: 'Katherine',
+  lastName: 'Johnson',
+  online: true,
+  lastSeen: new Date('2026-01-01T10:00:00Z').toString(),
+};
+
 describe('Main', () => {
   let component: Main;
   let fixture: ComponentFixture<Main>;
 
   const chatService = {
     getChatsByRecipientId: () => of(CHATS.map(chat => ({ ...chat }))),
+    createChat: () => of({ response: 'created-chat' }),
   };
   const messageService = {
     getMessagesByChatId: () => of([]),
     setMessagesToSeen: () => of(void 0),
   };
   const userService = {
-    getAllUsersExceptSelf: () => of([]),
+    getAllUsersExceptSelf: () => of([CONTACT]),
   };
   const keycloakService = {
     keycloak: { tokenParsed: undefined },
@@ -102,5 +112,27 @@ describe('Main', () => {
     expect(renderedNames(root)).toEqual(['Alan Turing']);
     expect(normalize(unread.textContent)).toBe('Unread 1');
     expect(normalize(root.querySelector('.chat-panel h2')?.textContent)).toBe('Ada Lovelace');
+  });
+
+  it('shows a chat created from the picker under All after starting on Unread', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+
+    filterChip(root, 'Unread').click();
+    fixture.detectChanges();
+    expect(renderedNames(root)).toEqual(['Ada Lovelace', 'Alan Turing']);
+
+    root.querySelector<HTMLButtonElement>('.new-chat-button')!.click();
+    fixture.detectChanges();
+
+    const contactRow = Array.from(root.querySelectorAll<HTMLButtonElement>('.conversation-row'))
+      .find(row => normalize(row.querySelector('.row-name')?.textContent) === 'Katherine Johnson');
+    expect(contactRow).toBeDefined();
+    contactRow!.click();
+    fixture.detectChanges();
+
+    expect(filterChip(root, 'All').getAttribute('aria-pressed')).toBe('true');
+    expect(filterChip(root, 'Unread').getAttribute('aria-pressed')).toBe('false');
+    expect(renderedNames(root)).toContain('Katherine Johnson');
   });
 });

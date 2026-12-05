@@ -74,6 +74,7 @@ export class ChatList {
           senderId: this.keycloakService.userId,
           recipientId: contact.id
         }
+        this.activeFilter.set('all');
         this.searchNewContact.set(false);
         this.chatSelected.emit(chat);
       }
