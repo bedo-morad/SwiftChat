@@ -27,8 +27,8 @@ The core user workflow is: authenticate, view or choose a contact, create or ope
 ## Capabilities and Constraints
 
 - Authenticated one-to-one conversations between registered users are the confirmed product scope. Group conversations are not part of the product claim.
-- Implemented capabilities include contact discovery, idempotent chat creation, text messaging, attachment upload, message history, unread counts, sent/seen state, presence, emoji entry, and real-time message notifications.
-- Search, chat filters, favorites, voice recording, and complete audio/video handling are not confirmed capabilities even where the interface or domain model hints at them.
+- Implemented capabilities include contact discovery, idempotent chat creation, text messaging, attachment upload, message history, unread counts, chat filters, sent/seen state, presence, emoji entry, and real-time message notifications.
+- Search, favorites, voice recording, and complete audio/video handling are not confirmed capabilities even where the interface or domain model hints at them.
 - The current environment is development-oriented: service URLs are local, Keycloak realm setup is manual, media uses local disk, collection endpoints are unpaginated, and database schema updates are managed by Hibernate.
 - The interface and product copy are currently English. No durable localization commitment has been established.
 
