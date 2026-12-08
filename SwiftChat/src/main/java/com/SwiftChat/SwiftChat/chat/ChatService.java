@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -71,12 +72,11 @@ public class ChatService {
             }
             User user = userRepository.findUserByPublicId(userId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
-            ChatFavorite chatFavorite = new ChatFavorite();
-            chatFavorite.setUser(user);
-            chatFavorite.setChat(chat);
-            return chatFavoriteRepository.save(chatFavorite).getCreatedDate();
+            chatFavoriteRepository.insertIfAbsent(UUID.randomUUID().toString(), chatId, user.getId(), LocalDateTime.now());
+            return chatFavoriteRepository.findCreatedDateByUserAndChat(userId, chatId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Favorite changed concurrently"));
         }
-        existingFavorite.ifPresent(chatFavoriteRepository::delete);
+        chatFavoriteRepository.deleteByUserAndChat(userId, chatId);
         return null;
     }
 }
