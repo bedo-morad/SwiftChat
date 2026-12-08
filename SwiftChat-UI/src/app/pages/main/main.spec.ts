@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
-import { HotToastService } from '@ngxpert/hot-toast';
+import { ToastService } from '../../utils/toast/toast-service';
 
 import { Main } from './main';
 import { ChatResponse } from '../../services/models/chat-response';
@@ -73,7 +73,7 @@ describe('Main', () => {
         { provide: MessageService, useValue: messageService },
         { provide: UserService, useValue: userService },
         { provide: KeycloakService, useValue: keycloakService },
-        { provide: HotToastService, useValue: toast },
+        { provide: ToastService, useValue: toast },
       ],
     }).compileComponents();
 

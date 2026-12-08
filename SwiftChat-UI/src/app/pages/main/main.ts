@@ -13,7 +13,7 @@ import {MessageRequest} from '../../services/models/message-request';
 import SockJS from 'sockjs-client';
 import {Stomp} from 'stompjs/lib/stomp.js';
 import {Notification} from './notification';
-import {HotToastService} from '@ngxpert/hot-toast';
+import {ToastService} from '../../utils/toast/toast-service';
 
 const TYPING_SEND_INTERVAL_MS = 2000;
 const TYPING_EXPIRY_MS = 3000;
@@ -48,7 +48,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     private chatService: ChatService,
     private keycloakService: KeycloakService,
     private messageService: MessageService,
-    private toast: HotToastService
+    private toast: ToastService
   ) {
   }
 
