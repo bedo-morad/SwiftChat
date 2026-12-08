@@ -30,11 +30,11 @@ public class ChatService {
     public List<ChatResponse> getChatsByUserId(Authentication currentUser) {
         final String userId = currentUser.getName();
         List<Chat> chats = chatRepository.findChatsBySenderId(userId);
-        Map<String, LocalDateTime> favorites = chatFavoriteRepository.findByUser_Id(userId)
+        Map<String, LocalDateTime> favorites = chatFavoriteRepository.findSummariesByUser(userId)
                 .stream()
                 .collect(Collectors.toMap(
-                        favorite -> favorite.getChat().getId(),
-                        ChatFavorite::getCreatedDate
+                        ChatFavoriteSummary::getChatId,
+                        ChatFavoriteSummary::getFavoritedAt
                 ));
         return chats.stream()
                 .map(chat -> chatMapper.toChatResponse(chat, userId, favorites.get(chat.getId())))

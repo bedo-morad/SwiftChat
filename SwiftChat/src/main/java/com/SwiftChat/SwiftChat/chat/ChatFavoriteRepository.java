@@ -12,7 +12,12 @@ import java.util.Optional;
 
 public interface ChatFavoriteRepository extends JpaRepository<ChatFavorite, String> {
 
-    List<ChatFavorite> findByUser_Id(String userId);
+    @Query("""
+            select favorite.chat.id as chatId, favorite.createdDate as favoritedAt
+            from ChatFavorite favorite
+            where favorite.user.id = :userId
+            """)
+    List<ChatFavoriteSummary> findSummariesByUser(@Param("userId") String userId);
 
     Optional<ChatFavorite> findByUser_IdAndChat_Id(String userId, String chatId);
 
