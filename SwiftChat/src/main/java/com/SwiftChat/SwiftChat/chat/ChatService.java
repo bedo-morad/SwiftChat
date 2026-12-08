@@ -8,8 +8,11 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -18,13 +21,20 @@ public class ChatService {
     private final ChatRepository chatRepository;
     private final UserRepository userRepository;
     private final ChatMapper chatMapper;
+    private final ChatFavoriteRepository chatFavoriteRepository;
 
     @Transactional(readOnly = true)
     public List<ChatResponse> getChatsByUserId(Authentication currentUser) {
         final String userId = currentUser.getName();
-        return chatRepository.findChatsBySenderId(userId)
+        List<Chat> chats = chatRepository.findChatsBySenderId(userId);
+        Map<String, LocalDateTime> favorites = chatFavoriteRepository.findByUser_Id(userId)
                 .stream()
-                .map(chat -> chatMapper.toChatResponse(chat,userId))
+                .collect(Collectors.toMap(
+                        favorite -> favorite.getChat().getId(),
+                        ChatFavorite::getCreatedDate
+                ));
+        return chats.stream()
+                .map(chat -> chatMapper.toChatResponse(chat, userId, favorites.get(chat.getId())))
                 .toList();
     }
 
