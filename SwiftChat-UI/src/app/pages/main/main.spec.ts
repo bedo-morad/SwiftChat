@@ -41,7 +41,7 @@ describe('Main', () => {
 
   const chatService = {
     getChatsByRecipientId: () => of(CHATS.map(chat => ({ ...chat }))),
-    createChat: () => of({ response: 'created-chat' }),
+    createChat: vi.fn(() => of({ response: 'created-chat' })),
     setChatFavorite: vi.fn(),
   };
   const toast = {
@@ -60,6 +60,7 @@ describe('Main', () => {
   };
 
   beforeEach(async () => {
+    chatService.createChat.mockClear();
     chatService.setChatFavorite.mockReset();
     toast.error.mockReset();
     chatService.setChatFavorite.mockImplementation((params: { chatId: string; body: { favorite: boolean } }) =>
@@ -164,6 +165,28 @@ describe('Main', () => {
     expect(filterChip(root, 'All').getAttribute('aria-pressed')).toBe('true');
     expect(filterChip(root, 'Unread').getAttribute('aria-pressed')).toBe('false');
     expect(renderedNames(root)).toContain('Katherine Johnson');
+  });
+
+  it('keeps the favorite star when an existing favorite opens from the picker', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    component.chats.set([
+      { ...CHATS[0], favoritedAt: '2026-01-01T10:00:00' },
+      { ...CHATS[1] },
+    ]);
+    chatService.createChat.mockReturnValueOnce(of({ response: 'chat-1' }));
+    fixture.detectChanges();
+
+    root.querySelector<HTMLButtonElement>('.new-chat-button')!.click();
+    fixture.detectChanges();
+
+    const contactRow = Array.from(root.querySelectorAll<HTMLButtonElement>('.conversation-row'))
+      .find(row => normalize(row.querySelector('.row-name')?.textContent) === 'Katherine Johnson');
+    expect(contactRow).toBeDefined();
+    contactRow!.click();
+    fixture.detectChanges();
+
+    expect(component.selectedChat().favoritedAt).toBe('2026-01-01T10:00:00');
+    expect(favoriteStar(root).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('marks the open chat as a favorite and updates the list row', () => {

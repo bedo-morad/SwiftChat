@@ -90,12 +90,16 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
 
   protected chatSelected(chatResponse: ChatResponse) {
     this.lastTypingSentAt = 0;
-    this.selectedChat.set(chatResponse);
-    this.chats.update(chats => chats.some(chat => chat.Id === chatResponse.Id)
-      ? chats.map(chat => chat.Id === chatResponse.Id ? {...chat, unreadCount: 0} : chat)
-      : [{...chatResponse, unreadCount: 0}, ...chats]
+    const knownChat = this.chats().find(chat => chat.Id === chatResponse.Id);
+    const selectedChat = knownChat
+      ? {...chatResponse, favoritedAt: knownChat.favoritedAt ?? chatResponse.favoritedAt}
+      : chatResponse;
+    this.selectedChat.set(selectedChat);
+    this.chats.update(chats => chats.some(chat => chat.Id === selectedChat.Id)
+      ? chats.map(chat => chat.Id === selectedChat.Id ? {...chat, unreadCount: 0} : chat)
+      : [{...selectedChat, unreadCount: 0}, ...chats]
     );
-    this.getAllChatMessages(chatResponse.Id as string);
+    this.getAllChatMessages(selectedChat.Id as string);
     this.setMessagesToSeen()
     this.selectedChat.update(chat => ({...chat, unreadCount: 0}));
   }
