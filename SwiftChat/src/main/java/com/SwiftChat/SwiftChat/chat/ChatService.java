@@ -4,9 +4,11 @@ import com.SwiftChat.SwiftChat.user.User;
 import com.SwiftChat.SwiftChat.user.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -52,5 +54,29 @@ public class ChatService {
         chat.setRecipient(recipient);
         Chat savedChat = chatRepository.save(chat);
         return savedChat.getId();
+    }
+
+    @Transactional
+    public LocalDateTime setFavorite(String chatId, boolean favorite, Authentication currentUser) {
+        String userId = currentUser.getName();
+        Chat chat = chatRepository.findById(chatId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Chat not found"));
+        if (!chat.getSender().getId().equals(userId) && !chat.getRecipient().getId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Chat not found");
+        }
+        Optional<ChatFavorite> existingFavorite = chatFavoriteRepository.findByUser_IdAndChat_Id(userId, chatId);
+        if (favorite) {
+            if (existingFavorite.isPresent()) {
+                return existingFavorite.get().getCreatedDate();
+            }
+            User user = userRepository.findUserByPublicId(userId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            ChatFavorite chatFavorite = new ChatFavorite();
+            chatFavorite.setUser(user);
+            chatFavorite.setChat(chat);
+            return chatFavoriteRepository.save(chatFavorite).getCreatedDate();
+        }
+        existingFavorite.ifPresent(chatFavoriteRepository::delete);
+        return null;
     }
 }
