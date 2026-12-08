@@ -32,6 +32,17 @@
               <span class="participant-status"><span class="presence-dot offline"></span>Offline</span>
             }
           </div>
+          <button class="icon-button favorite-button" type="button"
+                  [attr.aria-label]="selectedChat().favoritedAt ? 'Remove from favorites' : 'Add to favorites'"
+                  [title]="selectedChat().favoritedAt ? 'Remove from favorites' : 'Add to favorites'"
+                  [attr.aria-pressed]="!!selectedChat().favoritedAt"
+                  [disabled]="favoritePending()" (click)="toggleFavorite()">
+            @if (selectedChat().favoritedAt) {
+              <i class="fa-solid fa-star is-favorite" aria-hidden="true"></i>
+            } @else {
+              <i class="fa-regular fa-star" aria-hidden="true"></i>
+            }
+          </button>
         </header>
 
         <div #scrollableDiv class="message-stream" aria-live="polite">
