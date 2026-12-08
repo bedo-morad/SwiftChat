@@ -10,11 +10,14 @@ import { BaseService } from '../base-service';
 import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
+import { ChatFavoriteResponse } from '../models/chat-favorite-response';
 import { ChatResponse } from '../models/chat-response';
 import { createChat } from '../fn/chat/create-chat';
 import { CreateChat$Params } from '../fn/chat/create-chat';
 import { getChatsByRecipientId } from '../fn/chat/get-chats-by-recipient-id';
 import { GetChatsByRecipientId$Params } from '../fn/chat/get-chats-by-recipient-id';
+import { setChatFavorite } from '../fn/chat/set-chat-favorite';
+import { SetChatFavorite$Params } from '../fn/chat/set-chat-favorite';
 import { StringResponse } from '../models/string-response';
 
 @Injectable({ providedIn: 'root' })
@@ -74,6 +77,29 @@ export class ChatService extends BaseService {
     const resp = this.createChat$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<StringResponse>): StringResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `setChatFavorite()` */
+  static readonly SetChatFavoritePath = '/api/v1/chats/{chatId}/favorite';
+
+  /**
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `setChatFavorite()` instead.
+   */
+  setChatFavorite$Response(params: SetChatFavorite$Params, context?: HttpContext): Observable<StrictHttpResponse<ChatFavoriteResponse>> {
+    const obs = setChatFavorite(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `setChatFavorite$Response()` instead.
+   */
+  setChatFavorite(params: SetChatFavorite$Params, context?: HttpContext): Observable<ChatFavoriteResponse> {
+    const resp = this.setChatFavorite$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<ChatFavoriteResponse>): ChatFavoriteResponse => r.body)
     );
   }
 
