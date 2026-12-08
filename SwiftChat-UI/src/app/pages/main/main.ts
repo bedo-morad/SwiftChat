@@ -13,6 +13,7 @@ import {MessageRequest} from '../../services/models/message-request';
 import SockJS from 'sockjs-client';
 import {Stomp} from 'stompjs/lib/stomp.js';
 import {Notification} from './notification';
+import {ToastService} from '../../utils/toast/toast-service';
 
 const TYPING_SEND_INTERVAL_MS = 2000;
 const TYPING_EXPIRY_MS = 3000;
@@ -35,6 +36,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   chatMessages = signal<MessageResponse[]>([]);
   typingChats = signal<Set<string>>(new Set<string>());
   showEmojis = signal(false);
+  favoritePending = signal(false);
   messageContent = ''
   socketClient: any = null;
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
@@ -45,7 +47,8 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   constructor(
     private chatService: ChatService,
     private keycloakService: KeycloakService,
-    private messageService: MessageService
+    private messageService: MessageService,
+    private toast: ToastService
   ) {
   }
 
@@ -87,14 +90,49 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
 
   protected chatSelected(chatResponse: ChatResponse) {
     this.lastTypingSentAt = 0;
-    this.selectedChat.set(chatResponse);
-    this.chats.update(chats => chats.some(chat => chat.Id === chatResponse.Id)
-      ? chats.map(chat => chat.Id === chatResponse.Id ? {...chat, unreadCount: 0} : chat)
-      : [{...chatResponse, unreadCount: 0}, ...chats]
+    const knownChat = this.chats().find(chat => chat.Id === chatResponse.Id);
+    const selectedChat = knownChat
+      ? {...chatResponse, favoritedAt: knownChat.favoritedAt ?? chatResponse.favoritedAt}
+      : chatResponse;
+    this.selectedChat.set(selectedChat);
+    this.chats.update(chats => chats.some(chat => chat.Id === selectedChat.Id)
+      ? chats.map(chat => chat.Id === selectedChat.Id ? {...chat, unreadCount: 0} : chat)
+      : [{...selectedChat, unreadCount: 0}, ...chats]
     );
-    this.getAllChatMessages(chatResponse.Id as string);
+    this.getAllChatMessages(selectedChat.Id as string);
     this.setMessagesToSeen()
     this.selectedChat.update(chat => ({...chat, unreadCount: 0}));
+  }
+
+  protected toggleFavorite(): void {
+    const chat = this.selectedChat();
+    const chatId = chat.Id;
+    if (!chatId || this.favoritePending()) {
+      return;
+    }
+    const wasFavorite = !!chat.favoritedAt;
+    const optimisticValue = wasFavorite ? null : new Date().toISOString();
+    this.favoritePending.set(true);
+    this.applyFavorite(chatId, optimisticValue);
+    this.chatService.setChatFavorite({
+      chatId,
+      body: {favorite: !wasFavorite}
+    }).subscribe({
+      next: (res) => {
+        this.applyFavorite(chatId, res.favoritedAt ?? null);
+        this.favoritePending.set(false);
+      },
+      error: () => {
+        this.applyFavorite(chatId, chat.favoritedAt ?? null);
+        this.toast.error('Could not update favorite. Try again.');
+        this.favoritePending.set(false);
+      }
+    });
+  }
+
+  private applyFavorite(chatId: string, favoritedAt: string | null): void {
+    this.selectedChat.update(chat => chat.Id === chatId ? {...chat, favoritedAt} : chat);
+    this.chats.update(chats => chats.map(chat => chat.Id === chatId ? {...chat, favoritedAt} : chat));
   }
 
   private getAllChatMessages(chatId: string) {

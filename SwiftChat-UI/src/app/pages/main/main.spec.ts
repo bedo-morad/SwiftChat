@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
+import { ToastService } from '../../utils/toast/toast-service';
 
 import { Main } from './main';
 import { ChatResponse } from '../../services/models/chat-response';
@@ -40,7 +41,11 @@ describe('Main', () => {
 
   const chatService = {
     getChatsByRecipientId: () => of(CHATS.map(chat => ({ ...chat }))),
-    createChat: () => of({ response: 'created-chat' }),
+    createChat: vi.fn(() => of({ response: 'created-chat' })),
+    setChatFavorite: vi.fn(),
+  };
+  const toast = {
+    error: vi.fn(),
   };
   const messageService = {
     getMessagesByChatId: () => of([]),
@@ -55,6 +60,13 @@ describe('Main', () => {
   };
 
   beforeEach(async () => {
+    chatService.createChat.mockClear();
+    chatService.setChatFavorite.mockReset();
+    toast.error.mockReset();
+    chatService.setChatFavorite.mockImplementation((params: { chatId: string; body: { favorite: boolean } }) =>
+      of({ favoritedAt: params.body.favorite ? '2026-01-02T10:00:00' : null })
+    );
+
     await TestBed.configureTestingModule({
       imports: [Main],
       providers: [
@@ -62,6 +74,7 @@ describe('Main', () => {
         { provide: MessageService, useValue: messageService },
         { provide: UserService, useValue: userService },
         { provide: KeycloakService, useValue: keycloakService },
+        { provide: ToastService, useValue: toast },
       ],
     }).compileComponents();
 
@@ -86,6 +99,24 @@ describe('Main', () => {
   function renderedNames(root: HTMLElement): string[] {
     return Array.from(root.querySelectorAll<HTMLElement>('.conversation-rows .row-name'))
       .map(row => normalize(row.textContent));
+  }
+
+  function openConversation(root: HTMLElement, name: string): void {
+    const row = Array.from(root.querySelectorAll<HTMLButtonElement>('.conversation-row'))
+      .find(candidate => normalize(candidate.querySelector('.row-name')?.textContent) === name);
+    if (!row) {
+      throw new Error(`Conversation row "${name}" not found`);
+    }
+    row.click();
+    fixture.detectChanges();
+  }
+
+  function favoriteStar(root: HTMLElement): HTMLButtonElement {
+    const star = root.querySelector<HTMLButtonElement>('.chat-header .favorite-button');
+    if (!star) {
+      throw new Error('Favorite button not found');
+    }
+    return star;
   }
 
   it('should create', () => {
@@ -134,5 +165,81 @@ describe('Main', () => {
     expect(filterChip(root, 'All').getAttribute('aria-pressed')).toBe('true');
     expect(filterChip(root, 'Unread').getAttribute('aria-pressed')).toBe('false');
     expect(renderedNames(root)).toContain('Katherine Johnson');
+  });
+
+  it('keeps the favorite star when an existing favorite opens from the picker', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    component.chats.set([
+      { ...CHATS[0], favoritedAt: '2026-01-01T10:00:00' },
+      { ...CHATS[1] },
+    ]);
+    chatService.createChat.mockReturnValueOnce(of({ response: 'chat-1' }));
+    fixture.detectChanges();
+
+    root.querySelector<HTMLButtonElement>('.new-chat-button')!.click();
+    fixture.detectChanges();
+
+    const contactRow = Array.from(root.querySelectorAll<HTMLButtonElement>('.conversation-row'))
+      .find(row => normalize(row.querySelector('.row-name')?.textContent) === 'Katherine Johnson');
+    expect(contactRow).toBeDefined();
+    contactRow!.click();
+    fixture.detectChanges();
+
+    expect(component.selectedChat().favoritedAt).toBe('2026-01-01T10:00:00');
+    expect(favoriteStar(root).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('marks the open chat as a favorite and updates the list row', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+
+    openConversation(root, 'Ada Lovelace');
+    favoriteStar(root).click();
+    fixture.detectChanges();
+
+    expect(favoriteStar(root).getAttribute('aria-pressed')).toBe('true');
+    expect(component.selectedChat().favoritedAt).toBe('2026-01-02T10:00:00');
+    expect(component.chats().find(chat => chat.Id === 'chat-1')?.favoritedAt)
+      .toBe('2026-01-02T10:00:00');
+    expect(chatService.setChatFavorite).toHaveBeenCalledWith({
+      chatId: 'chat-1',
+      body: { favorite: true },
+    });
+  });
+
+  it('keeps an unfavorited chat open while removing it from Favorites', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    component.chats.set([
+      { ...CHATS[0], favoritedAt: '2026-01-01T10:00:00' },
+      { ...CHATS[1] },
+    ]);
+    fixture.detectChanges();
+
+    filterChip(root, 'Favorites').click();
+    fixture.detectChanges();
+    expect(renderedNames(root)).toEqual(['Ada Lovelace']);
+
+    openConversation(root, 'Ada Lovelace');
+    favoriteStar(root).click();
+    fixture.detectChanges();
+
+    expect(normalize(root.querySelector('.chat-panel h2')?.textContent)).toBe('Ada Lovelace');
+    expect(renderedNames(root)).toEqual([]);
+    expect(favoriteStar(root).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('reverts the star when the favorite request fails', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+
+    openConversation(root, 'Ada Lovelace');
+    chatService.setChatFavorite.mockReturnValueOnce(throwError(() => new Error('fail')));
+
+    favoriteStar(root).click();
+    fixture.detectChanges();
+
+    expect(favoriteStar(root).getAttribute('aria-pressed')).toBe('false');
+    expect(component.selectedChat().favoritedAt).toBeFalsy();
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 });

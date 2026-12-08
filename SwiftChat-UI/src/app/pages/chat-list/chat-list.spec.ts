@@ -107,7 +107,18 @@ describe('ChatList', () => {
     expect(unread.classList.contains('is-active')).toBe(false);
   });
 
-  it('keeps the conversation search and Favorites controls hidden', () => {
+  it('filters favorited conversations in the All order', () => {
+    const favorite = chat({ Id: 'chat-6', name: 'Marie Curie', favoritedAt: '2026-01-01T10:00:00Z' });
+    setChats([UNREAD_ONE, favorite, READ_ONE, { ...favorite, Id: 'chat-7', name: 'Lise Meitner' }]);
+
+    click(filterChip('Favorites'));
+
+    expect(renderedNames()).toEqual(['Marie Curie', 'Lise Meitner']);
+    expect(filterChip('Favorites').getAttribute('aria-pressed')).toBe('true');
+    expect(filterChip('Favorites').classList.contains('is-active')).toBe(true);
+  });
+
+  it('keeps the conversation search hidden and shows the Favorites filter', () => {
     setChats([UNREAD_ONE]);
 
     const search = root.querySelector<HTMLElement>('.search-control');
@@ -115,7 +126,8 @@ describe('ChatList', () => {
 
     expect(search).not.toBeNull();
     expect(search!.hasAttribute('hidden')).toBe(true);
-    expect(favorites.hasAttribute('hidden')).toBe(true);
+    expect(favorites.hasAttribute('hidden')).toBe(false);
+    expect(favorites.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('switches the rendered conversations when the filter changes', () => {
@@ -191,6 +203,16 @@ describe('ChatList', () => {
     expect(normalize(empty?.textContent)).toContain('No unread conversations');
     expect(normalize(empty?.textContent)).not.toContain('Show all');
     expect(root.querySelector('button.list-empty')).toBeNull();
+  });
+
+  it('shows a dedicated empty state for the Favorites filter', () => {
+    setChats([READ_ONE]);
+
+    click(filterChip('Favorites'));
+
+    const empty = root.querySelector<HTMLElement>('.list-empty');
+    expect(normalize(empty?.textContent)).toContain('No favorite conversations');
+    expect(normalize(empty?.textContent)).toContain('Star a conversation to keep it here.');
   });
 
   it('reactively removes a conversation from Unread when its unread count clears', () => {

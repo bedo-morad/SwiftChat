@@ -67,6 +67,7 @@ flowchart LR
 - One-to-one chat creation reuses an existing conversation for either ordering of the same participant pair.
 - Real-time messaging uses the Angular SockJS/STOMP client subscription and Spring user-destination notifications for real time updates.
 - Chat responses derive unread counts from messages addressed to the current user with `SENT` state; messages transition to `SEEN` through the API.
+- Favorites are stored per user in a `chat_favorite` join row with a unique `(user_id, chat_id)` constraint, and `ChatResponse.favoritedAt` is derived for the calling user.
 - Multipart image uploads are stored under per-user directories on the local filesystem.
 - `springdoc-openapi` exposes local Swagger/OpenAPI, and `ng-openapi-gen` generated the checked-in Angular services and models.
 
@@ -76,6 +77,7 @@ flowchart LR
 - One-to-one conversation creation and history
 - Real-time text and image notifications through the SockJS/STOMP subscription
 - Presence, unread counts, timestamps, and sent/seen indicators
+- Per-user chat favorites with an All/Unread/Favorites conversation filter
 - Image attachments and emoji interaction
 - Responsive messaging workspace
 
@@ -138,6 +140,7 @@ The backend runs on `http://localhost:8080`; Keycloak runs on `http://localhost:
 | `GET` | `/api/v1/users` | List users except the authenticated user |
 | `GET` | `/api/v1/chats` | List the authenticated user's chats |
 | `POST` | `/api/v1/chats?senderId={senderId}&recipientId={recipientId}` | Create or retrieve a one-to-one chat; `senderId` and `recipientId` are query parameters |
+| `PUT` | `/api/v1/chats/{chatId}/favorite` | Set or clear the authenticated user's favorite for a chat; JSON body `{ "favorite": true|false }` |
 | `GET` | `/api/v1/messages/chat/{chatId}` | Retrieve a chat's message history |
 | `POST` | `/api/v1/messages` | Persist a message |
 | `POST` | `/api/v1/messages/upload-media?chatId={chatId}` | Upload and persist an image message; `chatId` is a query parameter and `file` is a multipart form field |

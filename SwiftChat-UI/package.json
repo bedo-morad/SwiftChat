@@ -20,6 +20,8 @@
     "@angular/router": "^22.1.0",
     "@ctrl/ngx-emoji-mart": "^9.3.0",
     "@fortawesome/fontawesome-free": "^7.3.1",
+    "@ngneat/overview": "^8.1.0",
+    "@ngxpert/hot-toast": "^7.0.0",
     "bootstrap": "^5.3.8",
     "keycloak-js": "^26.2.4",
     "ng-openapi-gen": "^1.0.5",

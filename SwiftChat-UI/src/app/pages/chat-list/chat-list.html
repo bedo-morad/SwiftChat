@@ -36,7 +36,10 @@
             <span class="filter-count">{{ unreadChatCount() }}</span>
           }
         </button>
-        <button class="filter-chip" type="button" hidden>Favorites</button>
+        <button class="filter-chip" type="button" [class.is-active]="activeFilter() === 'favorites'"
+                [attr.aria-pressed]="activeFilter() === 'favorites'" (click)="activeFilter.set('favorites')">
+          Favorites
+        </button>
       </div>
     </div>
   }
@@ -89,11 +92,9 @@
     } @else {
       <div class="list-empty">
         <i class="far fa-comments" aria-hidden="true"></i>
-        @if (activeFilter() === 'unread') {
-          <strong>No unread conversations</strong>
-        } @else {
-          <strong>No conversations yet</strong>
-          <span>Start one with the button above.</span>
+        <strong>{{ emptyState().title }}</strong>
+        @if (emptyState().hint; as hint) {
+          <span>{{ hint }}</span>
         }
       </div>
     }

@@ -101,6 +101,14 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
   }
 }
 
+.favorite-button {
+  margin-left: auto;
+
+  .is-favorite {
+    color: var(--swift-primary);
+  }
+}
+
 .participant-status {
   display: flex;
   align-items: center;

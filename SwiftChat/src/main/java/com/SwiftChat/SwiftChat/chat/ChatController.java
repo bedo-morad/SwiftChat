@@ -32,4 +32,13 @@ public class ChatController {
     public ResponseEntity<List<ChatResponse>> getChatsByRecipientId(Authentication currentUser){
         return ResponseEntity.ok(chatService.getChatsByUserId(currentUser));
     }
+
+    @PutMapping("/{chatId}/favorite")
+    public ResponseEntity<ChatFavoriteResponse> setFavorite(
+            @PathVariable String chatId,
+            @RequestBody ChatFavoriteRequest request,
+            Authentication currentUser
+    ){
+        return ResponseEntity.ok(new ChatFavoriteResponse(chatService.setFavorite(chatId, request.favorite(), currentUser)));
+    }
 }
