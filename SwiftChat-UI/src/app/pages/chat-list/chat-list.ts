@@ -6,7 +6,7 @@ import {UserService} from '../../services/services/user.service';
 import {ChatService} from '../../services/services/chat.service';
 import {KeycloakService} from '../../utils/keycloak/keycloak-service';
 
-type ChatFilter = 'all' | 'unread';
+type ChatFilter = 'all' | 'unread' | 'favorites';
 
 @Component({
   selector: 'app-chat-list',
@@ -24,8 +24,28 @@ export class ChatList {
   contacts = signal<Array<UserResponse>>([]);
   activeFilter = signal<ChatFilter>('all');
   private unreadChats = computed(() => this.chats().filter(chat => (chat.unreadCount ?? 0) > 0));
+  private favoriteChats = computed(() => this.chats().filter(chat => !!chat.favoritedAt));
   unreadChatCount = computed(() => this.unreadChats().length);
-  visibleChats = computed(() => this.activeFilter() === 'unread' ? this.unreadChats() : this.chats());
+  visibleChats = computed(() => {
+    switch (this.activeFilter()) {
+      case 'unread':
+        return this.unreadChats();
+      case 'favorites':
+        return this.favoriteChats();
+      default:
+        return this.chats();
+    }
+  });
+  emptyState = computed<{ title: string; hint?: string }>(() => {
+    switch (this.activeFilter()) {
+      case 'favorites':
+        return { title: 'No favorite conversations', hint: 'Star a conversation to keep it here.' };
+      case 'unread':
+        return { title: 'No unread conversations' };
+      default:
+        return { title: 'No conversations yet', hint: 'Start one with the button above.' };
+    }
+  });
   chatSelected = output<ChatResponse>();
   constructor(
     private userService: UserService,
