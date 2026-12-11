@@ -1,0 +1,237 @@
+package com.SwiftChat.SwiftChat.message;
+
+import com.SwiftChat.SwiftChat.chat.Chat;
+import com.SwiftChat.SwiftChat.chat.ChatRepository;
+import com.SwiftChat.SwiftChat.file.FileService;
+import com.SwiftChat.SwiftChat.notification.Notification;
+import com.SwiftChat.SwiftChat.notification.NotificationService;
+import com.SwiftChat.SwiftChat.notification.NotificationType;
+import com.SwiftChat.SwiftChat.user.User;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class MessageServiceTest {
+
+    private static final byte[] EBML_BYTES = {(byte) 0x1A, (byte) 0x45, (byte) 0xDF, (byte) 0xA3, 0x01, 0x02};
+
+    @Mock
+    private MessageRepository messageRepository;
+    @Mock
+    private ChatRepository chatRepository;
+    @Mock
+    private MessageMapper messageMapper;
+    @Mock
+    private FileService fileService;
+    @Mock
+    private NotificationService notificationService;
+
+    @InjectMocks
+    private MessageService messageService;
+
+    @TempDir
+    private Path tempDir;
+
+    private Chat chat;
+    private Authentication senderAuth;
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        User sender = new User();
+        sender.setId("sender-1");
+        User recipient = new User();
+        recipient.setId("recipient-1");
+        chat = new Chat();
+        chat.setId("chat-1");
+        chat.setSender(sender);
+        chat.setRecipient(recipient);
+
+        senderAuth = mock(Authentication.class);
+        when(senderAuth.getName()).thenReturn("sender-1");
+        when(chatRepository.findById("chat-1")).thenReturn(Optional.of(chat));
+        when(messageRepository.save(any(Message.class))).thenAnswer(invocation -> {
+            Message message = invocation.getArgument(0);
+            message.setId(42L);
+            return message;
+        });
+    }
+
+    private Authentication authFor(String userId) {
+        Authentication authentication = mock(Authentication.class);
+        when(authentication.getName()).thenReturn(userId);
+        return authentication;
+    }
+
+    private Path writeTempMedia(String name, byte[] bytes) throws Exception {
+        Path path = tempDir.resolve(name);
+        Files.write(path, bytes);
+        return path;
+    }
+
+    @Test
+    void uploadDefaultsToImageWhenMessageTypeNull() throws Exception {
+        byte[] pngBytes = {(byte) 0x89, 'P', 'N', 'G'};
+        Path stored = writeTempMedia("image.png", pngBytes);
+        when(fileService.saveFile(any(), eq("sender-1"))).thenReturn(stored.toString());
+        MockMultipartFile file = new MockMultipartFile("file", "photo.png", "image/png", pngBytes);
+
+        messageService.uploadMessageMedia("chat-1", file, null, senderAuth);
+
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(messageRepository).save(messageCaptor.capture());
+        assertThat(messageCaptor.getValue().getType()).isEqualTo(MessageType.IMAGE);
+
+        ArgumentCaptor<Notification> notificationCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq("recipient-1"), notificationCaptor.capture());
+        Notification notification = notificationCaptor.getValue();
+        assertThat(notification.getType()).isEqualTo(NotificationType.IMAGE);
+        assertThat(notification.getMessageType()).isEqualTo(MessageType.IMAGE);
+        assertThat(notification.getMessageId()).isEqualTo(42L);
+        assertThat(notification.getMedia()).isEqualTo(pngBytes);
+    }
+
+    @Test
+    void uploadAudioStoresAudioAndNotifiesWithoutMediaBytes() throws Exception {
+        Path stored = writeTempMedia("voice.webm", EBML_BYTES);
+        when(fileService.saveFile(any(), eq("sender-1"), eq("webm"))).thenReturn(stored.toString());
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "voice.webm", "audio/webm;codecs=opus", EBML_BYTES);
+
+        messageService.uploadMessageMedia("chat-1", file, MessageType.AUDIO, senderAuth);
+
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(messageRepository).save(messageCaptor.capture());
+        assertThat(messageCaptor.getValue().getType()).isEqualTo(MessageType.AUDIO);
+        assertThat(messageCaptor.getValue().getMediaFilePath()).endsWith(".webm");
+
+        ArgumentCaptor<Notification> notificationCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq("recipient-1"), notificationCaptor.capture());
+        Notification notification = notificationCaptor.getValue();
+        assertThat(notification.getType()).isEqualTo(NotificationType.AUDIO);
+        assertThat(notification.getMessageType()).isEqualTo(MessageType.AUDIO);
+        assertThat(notification.getMessageId()).isEqualTo(42L);
+        assertThat(notification.getMedia()).isNull();
+    }
+
+    @Test
+    void uploadAudioRejectsBadEbmlSignature() {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "voice.webm", "audio/webm;codecs=opus", "not a webm file".getBytes());
+
+        assertThatThrownBy(() -> messageService.uploadMessageMedia("chat-1", file, MessageType.AUDIO, senderAuth))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(fileService, notificationService);
+        verify(messageRepository, never()).save(any());
+    }
+
+    @Test
+    void uploadAudioRejectsWrongContentType() {
+        MockMultipartFile file = new MockMultipartFile("file", "voice.webm", "text/plain", EBML_BYTES);
+
+        assertThatThrownBy(() -> messageService.uploadMessageMedia("chat-1", file, MessageType.AUDIO, senderAuth))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(fileService, notificationService);
+        verify(messageRepository, never()).save(any());
+    }
+
+    @Test
+    void uploadRejectsTextAndVideoTypes() {
+        MockMultipartFile file = new MockMultipartFile("file", "voice.webm", "audio/webm", EBML_BYTES);
+
+        for (MessageType type : new MessageType[]{MessageType.TEXT, MessageType.VIDEO}) {
+            assertThatThrownBy(() -> messageService.uploadMessageMedia("chat-1", file, type, senderAuth))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                            .isEqualTo(HttpStatus.BAD_REQUEST));
+        }
+        verifyNoInteractions(fileService, notificationService);
+        verify(messageRepository, never()).save(any());
+    }
+
+    private Message audioMessage(Path mediaPath) {
+        Message message = new Message();
+        message.setId(7L);
+        message.setChat(chat);
+        message.setType(MessageType.AUDIO);
+        message.setSenderId("sender-1");
+        message.setRecipientId("recipient-1");
+        message.setMediaFilePath(mediaPath.toString());
+        return message;
+    }
+
+    @Test
+    void getMessageMediaReturnsBytesToParticipants() throws Exception {
+        Path stored = writeTempMedia("voice.webm", EBML_BYTES);
+        when(messageRepository.findById(7L)).thenReturn(Optional.of(audioMessage(stored)));
+
+        ResponseEntity<byte[]> asSender = messageService.getMessageMedia(7L, authFor("sender-1"));
+        ResponseEntity<byte[]> asRecipient = messageService.getMessageMedia(7L, authFor("recipient-1"));
+
+        assertThat(asSender.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(asSender.getBody()).isEqualTo(EBML_BYTES);
+        assertThat(asSender.getHeaders().getContentType()).isEqualTo(MediaType.parseMediaType("audio/webm"));
+        assertThat(asRecipient.getBody()).isEqualTo(EBML_BYTES);
+    }
+
+    @Test
+    void getMessageMediaDeniesNonParticipant() throws Exception {
+        Path stored = writeTempMedia("voice.webm", EBML_BYTES);
+        when(messageRepository.findById(7L)).thenReturn(Optional.of(audioMessage(stored)));
+
+        assertThatThrownBy(() -> messageService.getMessageMedia(7L, authFor("outsider-1")))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void getMessageMediaUnknownMessageReturns404() {
+        when(messageRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> messageService.getMessageMedia(99L, senderAuth))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void getMessageMediaMissingFileReturns404() {
+        Message message = audioMessage(tempDir.resolve("missing.webm"));
+        when(messageRepository.findById(7L)).thenReturn(Optional.of(message));
+
+        assertThatThrownBy(() -> messageService.getMessageMedia(7L, senderAuth))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+    }
+}

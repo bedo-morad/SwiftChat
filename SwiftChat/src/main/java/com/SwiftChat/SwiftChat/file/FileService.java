@@ -26,13 +26,22 @@ public class FileService {
             @NonNull MultipartFile sourceFile,
             @NonNull String senderId
     ) {
+        return saveFile(sourceFile, senderId, null);
+    }
+
+    public String saveFile(
+            @NonNull MultipartFile sourceFile,
+            @NonNull String senderId,
+            @Nullable String forcedExtension
+    ) {
         final String fileUploadSubPath = "users" + File.separator + senderId;
-        return uploadFile(sourceFile, fileUploadSubPath);
+        return uploadFile(sourceFile, fileUploadSubPath, forcedExtension);
     }
 
     private String uploadFile(
             @NonNull MultipartFile sourceFile,
-            @NonNull String fileUploadSubPath
+            @NonNull String fileUploadSubPath,
+            @Nullable String forcedExtension
     ) {
         final String finalUploadPath = fileUploadPath + File.separator + fileUploadSubPath;
         File targetFolder = new File(finalUploadPath);
@@ -43,7 +52,9 @@ public class FileService {
                 return null;
             }
         }
-        final String fileExtension = getFileExtension(sourceFile.getOriginalFilename());
+        final String fileExtension = forcedExtension != null && !forcedExtension.isBlank()
+                ? forcedExtension.toLowerCase()
+                : getFileExtension(sourceFile.getOriginalFilename());
         String targetFilePath =
                 finalUploadPath + File.separator + System.currentTimeMillis() + "." + fileExtension;
         Path targetPath = Paths.get(targetFilePath);
