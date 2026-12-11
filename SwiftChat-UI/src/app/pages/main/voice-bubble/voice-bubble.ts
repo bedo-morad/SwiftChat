@@ -279,6 +279,7 @@ export class VoiceBubble implements OnChanges, OnDestroy {
     }
     const audio = new Audio();
     audio.preload = 'metadata';
+    audio.playbackRate = PLAYBACK_SPEEDS[this.speedIndex()];
     audio.addEventListener('loadedmetadata', () => {
       const d = audio.duration;
       if (Number.isFinite(d)) {
