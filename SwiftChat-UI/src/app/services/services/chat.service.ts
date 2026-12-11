@@ -86,6 +86,8 @@ export class ChatService extends BaseService {
   /**
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `setChatFavorite()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
   setChatFavorite$Response(params: SetChatFavorite$Params, context?: HttpContext): Observable<StrictHttpResponse<ChatFavoriteResponse>> {
     const obs = setChatFavorite(this.http, this.rootUrl, params, context);
@@ -95,6 +97,8 @@ export class ChatService extends BaseService {
   /**
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `setChatFavorite$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
   setChatFavorite(params: SetChatFavorite$Params, context?: HttpContext): Observable<ChatFavoriteResponse> {
     const resp = this.setChatFavorite$Response(params, context);

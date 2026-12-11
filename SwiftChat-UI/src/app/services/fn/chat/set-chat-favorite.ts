@@ -11,9 +11,9 @@ import { ChatFavoriteResponse } from '../../models/chat-favorite-response';
 
 export interface SetChatFavorite$Params {
   chatId: string;
-  body: {
-    favorite: boolean
-  }
+      body: {
+'favorite': boolean;
+}
 }
 
 export function setChatFavorite(http: HttpClient, rootUrl: string, params: SetChatFavorite$Params, context?: HttpContext): Observable<StrictHttpResponse<ChatFavoriteResponse>> {

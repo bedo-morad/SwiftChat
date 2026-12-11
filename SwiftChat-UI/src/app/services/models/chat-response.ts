@@ -3,7 +3,7 @@
 
 export interface ChatResponse {
   Id?: string;
-  favoritedAt?: string | null;
+  favoritedAt?: (string | null);
   lastMessage?: string;
   lastMessageTime?: string;
   name?: string;

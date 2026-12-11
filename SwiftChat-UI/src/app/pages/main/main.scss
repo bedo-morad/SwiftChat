@@ -278,6 +278,73 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
   }
 }
 
+.recording-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.rec-cancel:hover {
+  border-color: rgba(255, 107, 114, 0.35);
+  color: var(--swift-danger);
+}
+
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--swift-danger);
+  animation: rec-pulse 1.2s infinite ease-in-out;
+
+  &.paused {
+    background: var(--swift-text-muted);
+    animation: none;
+  }
+}
+
+@keyframes rec-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.rec-timer {
+  min-width: 44px;
+  flex: 0 0 auto;
+  color: var(--swift-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-wave {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.rec-bar {
+  width: 3px;
+  flex: 0 0 auto;
+  border-radius: 2px;
+  background: var(--swift-primary);
+}
+
+.rec-send {
+  flex: 0 0 auto;
+  margin-left: 18px;
+}
+
+.recording-bar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .emojis-panel {
   position: absolute;
   z-index: 10;

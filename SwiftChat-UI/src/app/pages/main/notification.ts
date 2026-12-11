@@ -7,4 +7,5 @@ export interface Notification {
   type?: 'SEEN' | 'MESSAGE' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'TYPING';
   chatName?: string;
   media?: Array<string>
+  messageId?: number;
 }
