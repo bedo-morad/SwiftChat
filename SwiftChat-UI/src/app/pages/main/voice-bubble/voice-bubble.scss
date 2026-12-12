@@ -1,0 +1,151 @@
+:host {
+  display: block;
+}
+
+.voice-bubble {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: min(240px, 100%);
+  max-width: 100%;
+}
+
+.play-button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 50%;
+  background: var(--swift-primary);
+  color: #07110b;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--swift-primary-bright);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--swift-focus-ring);
+  }
+
+  &.unplayable {
+    border: 1px solid var(--swift-border-strong);
+    background: transparent;
+    color: var(--swift-text-muted);
+
+    &:hover {
+      background: var(--swift-surface-raised);
+    }
+  }
+}
+
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(7, 17, 11, 0.3);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: voice-spin 0.8s linear infinite;
+}
+
+@keyframes voice-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.voice-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.waveform {
+  padding: 4px 0;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--swift-focus-ring);
+  }
+
+  &[aria-disabled='true'] {
+    cursor: default;
+  }
+}
+
+.bars {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  pointer-events: none;
+}
+
+.bar {
+  width: 3px;
+  min-height: 6px;
+  border-radius: 2px;
+  background: #344039;
+
+  &.played {
+    background: var(--swift-primary);
+  }
+}
+
+.voice-bubble.sent .bar {
+  background: #54705f;
+
+  &.played {
+    background: var(--swift-primary-bright);
+  }
+}
+
+.voice-bubble.unplayable .bar,
+.voice-bubble.unplayable .bar.played {
+  background: #3d4a42;
+}
+
+.voice-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.voice-time {
+  color: var(--swift-text-muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-error {
+  color: var(--swift-danger);
+  font-size: 0.72rem;
+}
+
+.speed-pill {
+  min-width: 36px;
+  padding: 2px 8px;
+  border: 1px solid var(--swift-border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--swift-text-muted);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--swift-text);
+    border-color: var(--swift-primary);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--swift-focus-ring);
+  }
+}

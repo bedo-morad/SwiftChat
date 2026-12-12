@@ -278,6 +278,93 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
   }
 }
 
+.recording-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.rec-cancel:hover {
+  border-color: rgba(255, 107, 114, 0.35);
+  color: var(--swift-danger);
+}
+
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--swift-danger);
+  animation: rec-pulse 1.2s infinite ease-in-out;
+
+  &.paused {
+    background: var(--swift-text-muted);
+    animation: none;
+  }
+}
+
+@keyframes rec-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.rec-timer {
+  min-width: 44px;
+  flex: 0 0 auto;
+  color: var(--swift-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-wave {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.rec-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 5px;
+  border-radius: 2px;
+  background: var(--swift-primary);
+  transform-origin: center;
+  animation: rec-bar-wave 0.9s ease-in-out infinite alternate;
+}
+
+.rec-wave.paused .rec-bar,
+.rec-wave.limit .rec-bar {
+  background: var(--swift-text-muted);
+  animation-play-state: paused;
+}
+
+@keyframes rec-bar-wave {
+  from { transform: scaleY(0.35); }
+  to { transform: scaleY(1.15); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec-bar { animation: none; }
+}
+
+.rec-send {
+  flex: 0 0 auto;
+  margin-left: 18px;
+}
+
+.recording-bar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .emojis-panel {
   position: absolute;
   z-index: 10;

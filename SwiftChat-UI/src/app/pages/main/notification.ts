@@ -6,5 +6,6 @@ export interface Notification {
   messageType?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'AUDIO';
   type?: 'SEEN' | 'MESSAGE' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'TYPING';
   chatName?: string;
-  media?: Array<string>
+  media?: string
+  messageId?: number;
 }

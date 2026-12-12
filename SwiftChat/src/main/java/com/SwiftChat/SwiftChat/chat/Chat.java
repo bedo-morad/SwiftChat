@@ -73,6 +73,9 @@ public class Chat extends BaseAuditingEntity {
     @Transient
     public String getLastMessage() {
         if (messages != null && !messages.isEmpty()) {
+            if (messages.get(0).getType() == MessageType.AUDIO) {
+                return "Voice message";
+            }
             if (messages.get(0).getType() != MessageType.TEXT) {
                 return "Attachment";
             }

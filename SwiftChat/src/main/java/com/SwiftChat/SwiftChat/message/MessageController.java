@@ -29,11 +29,12 @@ public class MessageController {
     @ResponseStatus(HttpStatus.CREATED)
     public void uploadMessage(
             @RequestParam("chatId") String chatId,
+            @RequestParam(value = "messageType", required = false, defaultValue = "IMAGE") MessageType messageType,
             @Parameter()
             @RequestParam("file") MultipartFile file,
             Authentication authentication
     ) {
-        messageService.uploadMessageMedia(chatId, file, authentication);
+        messageService.uploadMessageMedia(chatId, file, messageType, authentication);
     }
 
     @PatchMapping
@@ -50,5 +51,13 @@ public class MessageController {
             @PathVariable("chatId") String chatId
     ) {
         return ResponseEntity.ok(messageService.findChatMessages(chatId));
+    }
+
+    @GetMapping("/{messageId}/media")
+    public ResponseEntity<byte[]> getMessageMedia(
+            @PathVariable("messageId") Long messageId,
+            Authentication authentication
+    ) {
+        return messageService.getMessageMedia(messageId, authentication);
     }
 }

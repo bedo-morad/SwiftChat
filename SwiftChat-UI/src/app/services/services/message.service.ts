@@ -10,6 +10,8 @@ import { BaseService } from '../base-service';
 import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
+import { getMessageMedia } from '../fn/message/get-message-media';
+import { GetMessageMedia$Params } from '../fn/message/get-message-media';
 import { getMessagesByChatId } from '../fn/message/get-messages-by-chat-id';
 import { GetMessagesByChatId$Params } from '../fn/message/get-messages-by-chat-id';
 import { MessageResponse } from '../models/message-response';
@@ -104,6 +106,33 @@ export class MessageService extends BaseService {
     const resp = this.uploadMessage$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `getMessageMedia()` */
+  static readonly GetMessageMediaPath = '/api/v1/messages/{messageId}/media';
+
+  /**
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getMessageMedia()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getMessageMedia$Response(params: GetMessageMedia$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getMessageMedia(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getMessageMedia$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getMessageMedia(params: GetMessageMedia$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getMessageMedia$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
     );
   }
 

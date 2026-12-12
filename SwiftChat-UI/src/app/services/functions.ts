@@ -7,11 +7,15 @@ export type { SetMessagesToSeen$Params as SetMessagesToSeen$Params } from './fn/
 export { setMessagesToSeen as setMessagesToSeen } from './fn/message/set-messages-to-seen';
 export type { UploadMessage$Params as UploadMessage$Params } from './fn/message/upload-message';
 export { uploadMessage as uploadMessage } from './fn/message/upload-message';
+export type { GetMessageMedia$Params as GetMessageMedia$Params } from './fn/message/get-message-media';
+export { getMessageMedia as getMessageMedia } from './fn/message/get-message-media';
 export type { GetMessagesByChatId$Params as GetMessagesByChatId$Params } from './fn/message/get-messages-by-chat-id';
 export { getMessagesByChatId as getMessagesByChatId } from './fn/message/get-messages-by-chat-id';
 export type { GetChatsByRecipientId$Params as GetChatsByRecipientId$Params } from './fn/chat/get-chats-by-recipient-id';
 export { getChatsByRecipientId as getChatsByRecipientId } from './fn/chat/get-chats-by-recipient-id';
 export type { CreateChat$Params as CreateChat$Params } from './fn/chat/create-chat';
 export { createChat as createChat } from './fn/chat/create-chat';
+export type { SetChatFavorite$Params as SetChatFavorite$Params } from './fn/chat/set-chat-favorite';
+export { setChatFavorite as setChatFavorite } from './fn/chat/set-chat-favorite';
 export type { GetAllUsersExceptSelf$Params as GetAllUsersExceptSelf$Params } from './fn/user/get-all-users-except-self';
 export { getAllUsersExceptSelf as getAllUsersExceptSelf } from './fn/user/get-all-users-except-self';

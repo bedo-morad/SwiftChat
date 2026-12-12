@@ -11,6 +11,7 @@ import lombok.*;
 public class Notification {
 
     private String chatId;
+    private Long messageId;
     private String content;
     private String senderId;
     private String recipientId;

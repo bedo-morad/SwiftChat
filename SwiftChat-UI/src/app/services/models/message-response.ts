@@ -5,7 +5,7 @@ export interface MessageResponse {
   content?: string;
   createdAt?: string;
   id?: number;
-  media?: Array<string>;
+  media?: string;
   recipientId?: string;
   senderId?: string;
   state?: 'SENT' | 'SEEN';

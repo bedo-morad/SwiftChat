@@ -50,6 +50,8 @@ describe('Main', () => {
   const messageService = {
     getMessagesByChatId: () => of([]),
     setMessagesToSeen: () => of(void 0),
+    uploadMessage: vi.fn(() => of(void 0)),
+    getMessageMedia: vi.fn(() => of(new Blob(['voice'], {type: 'audio/webm'}))),
   };
   const userService = {
     getAllUsersExceptSelf: () => of([CONTACT]),

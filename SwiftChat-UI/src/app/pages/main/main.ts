@@ -14,9 +14,16 @@ import SockJS from 'sockjs-client';
 import {Stomp} from 'stompjs/lib/stomp.js';
 import {Notification} from './notification';
 import {ToastService} from '../../utils/toast/toast-service';
+import {VoiceBubble} from './voice-bubble/voice-bubble';
+import {
+  formatRecordingTimer as formatRecordingTimerUtil,
+  selectRecorderMimeType
+} from '../../utils/voice-recorder';
 
 const TYPING_SEND_INTERVAL_MS = 2000;
 const TYPING_EXPIRY_MS = 3000;
+const RECORDING_LIMIT_MS = 30 * 60 * 1000;
+const RECORDING_TICK_MS = 250;
 
 @Component({
   selector: 'app-main',
@@ -24,7 +31,8 @@ const TYPING_EXPIRY_MS = 3000;
     ChatList,
     DatePipe,
     PickerComponent,
-    FormsModule
+    FormsModule,
+    VoiceBubble
   ],
   templateUrl: './main.html',
   styleUrl: './main.scss',
@@ -37,6 +45,22 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   typingChats = signal<Set<string>>(new Set<string>());
   showEmojis = signal(false);
   favoritePending = signal(false);
+  recordingState = signal<'idle' | 'recording' | 'paused' | 'limit'>('idle');
+  recordingElapsedMs = signal(0);
+  readonly recordingBars: number[] = Array.from({length: 36}, (_, i) => 8 + ((i * 5 + 3) % 13));
+  private localAudioUrls = new WeakMap<object, string>();
+  private readonly localAudioObjectUrls = new Set<string>();
+  private recordGeneration = 0;
+  private mediaRecorder: MediaRecorder | null = null;
+  private mediaStream: MediaStream | null = null;
+  private recordedChunks: BlobPart[] = [];
+  private recorderMimeType = '';
+  private accumulatedMs = 0;
+  private segmentStartedAt = 0;
+  private recordingInterval: ReturnType<typeof setInterval> | null = null;
+  private sendOnStop = false;
+  private recordedBlob: Blob | null = null;
+  private capturedChatId: string | undefined;
   messageContent = ''
   socketClient: any = null;
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
@@ -57,6 +81,9 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   ngOnDestroy(): void {
+    this.recordGeneration++;
+    this.cancelRecording();
+    this.revokeLocalAudioUrls();
     this.typingTimers.forEach(timer => clearTimeout(timer));
     this.typingTimers.clear();
     if (this.socketClient !== null) {
@@ -89,6 +116,8 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   protected chatSelected(chatResponse: ChatResponse) {
+    this.cancelRecording();
+    this.revokeLocalAudioUrls();
     this.lastTypingSentAt = 0;
     const knownChat = this.chats().find(chat => chat.Id === chatResponse.Id);
     const selectedChat = knownChat
@@ -182,7 +211,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
                 content: 'Attachment',
                 type: "IMAGE",
                 state: "SENT",
-                media: [mediaLines],
+                media: mediaLines,
                 createdAt: new Date().toString()
               };
               this.chatMessages.update((messages) => [...messages, message]);
@@ -192,6 +221,259 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
       }
       reader.readAsDataURL(file);
     }
+  }
+
+  protected formatRecordingTimer(ms: number): string {
+    return formatRecordingTimerUtil(ms);
+  }
+
+  protected localAudioUrl(message: MessageResponse): string | null {
+    return this.localAudioUrls.get(message) ?? null;
+  }
+
+  private revokeLocalAudioUrls(): void {
+    this.localAudioObjectUrls.forEach(url => URL.revokeObjectURL(url));
+    this.localAudioObjectUrls.clear();
+    this.localAudioUrls = new WeakMap<object, string>();
+  }
+
+  protected async startRecording(): Promise<void> {
+    if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      this.toast.error('Voice messages are not supported in this browser');
+      return;
+    }
+    const mimeType = selectRecorderMimeType(MediaRecorder.isTypeSupported.bind(MediaRecorder));
+    if (!mimeType) {
+      this.toast.error('Voice messages are not supported in this browser');
+      return;
+    }
+    let stream: MediaStream;
+    const generation = ++this.recordGeneration;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1}});
+    } catch {
+      this.toast.error('Microphone access is required to record voice messages');
+      return;
+    }
+    if (generation !== this.recordGeneration) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    this.recordedChunks = [];
+    this.recorderMimeType = mimeType;
+    this.accumulatedMs = 0;
+    this.recordedBlob = null;
+    this.sendOnStop = false;
+    this.capturedChatId = this.selectedChat().Id as string;
+    this.mediaStream = stream;
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, {mimeType, audioBitsPerSecond: 64000});
+    } catch {
+      stream.getTracks().forEach(track => track.stop());
+      this.mediaStream = null;
+      this.toast.error('Voice messages are not supported in this browser');
+      return;
+    }
+    this.mediaRecorder = recorder;
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size > 0) {
+        this.recordedChunks.push(event.data);
+      }
+    };
+    recorder.onstop = () => this.handleRecorderStop(recorder);
+    try {
+      recorder.start(RECORDING_TICK_MS);
+    } catch {
+      stream.getTracks().forEach(track => track.stop());
+      this.mediaStream = null;
+      this.mediaRecorder = null;
+      this.toast.error('Voice messages are not supported in this browser');
+      return;
+    }
+    this.segmentStartedAt = Date.now();
+    this.recordingState.set('recording');
+    this.recordingElapsedMs.set(0);
+    this.showEmojis.set(false);
+    this.startRecordingTimer();
+  }
+
+  protected togglePauseResume(): void {
+    const state = this.recordingState();
+    if (state === 'recording') {
+      this.accumulatedMs += Date.now() - this.segmentStartedAt;
+      this.recordingElapsedMs.set(this.accumulatedMs);
+      try {
+        this.mediaRecorder?.pause();
+      } catch {
+        // The recorder may already be inactive.
+      }
+      this.recordingState.set('paused');
+    } else if (state === 'paused') {
+      this.segmentStartedAt = Date.now();
+      try {
+        this.mediaRecorder?.resume();
+      } catch {
+        // The recorder may already be inactive.
+      }
+      this.recordingState.set('recording');
+    }
+  }
+
+  protected stopAndSend(): void {
+    if (this.recordingState() === 'idle') {
+      return;
+    }
+    const recorder = this.mediaRecorder;
+    if (this.recordingState() === 'limit' && this.recordedBlob && (!recorder || recorder.state === 'inactive')) {
+      const blob = this.recordedBlob;
+      const chatId = this.capturedChatId;
+      this.recordedBlob = null;
+      this.recordingState.set('idle');
+      this.recordingElapsedMs.set(0);
+      this.accumulatedMs = 0;
+      this.uploadRecordedVoice(blob, chatId);
+      return;
+    }
+    this.sendOnStop = true;
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        this.sendOnStop = false;
+      }
+    } else if (this.recordedBlob) {
+      const blob = this.recordedBlob;
+      const chatId = this.capturedChatId;
+      this.recordedBlob = null;
+      this.recordingState.set('idle');
+      this.recordingElapsedMs.set(0);
+      this.accumulatedMs = 0;
+      this.uploadRecordedVoice(blob, chatId);
+    }
+  }
+
+  protected cancelRecording(): void {
+    this.recordGeneration++;
+    this.sendOnStop = false;
+    this.recordedBlob = null;
+    this.recordingState.set('idle');
+    this.recordingElapsedMs.set(0);
+    this.accumulatedMs = 0;
+    this.segmentStartedAt = 0;
+    const recorder = this.mediaRecorder;
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+        return;
+      } catch {
+        // Fall through to immediate cleanup.
+      }
+    }
+    this.cleanupRecording();
+  }
+
+  private startRecordingTimer(): void {
+    this.clearRecordingTimer();
+    this.recordingInterval = setInterval(() => {
+      if (this.recordingState() !== 'recording') {
+        return;
+      }
+      const elapsed = this.accumulatedMs + (Date.now() - this.segmentStartedAt);
+      this.recordingElapsedMs.set(elapsed);
+      if (elapsed >= RECORDING_LIMIT_MS) {
+        this.accumulatedMs = elapsed;
+        this.recordingElapsedMs.set(elapsed);
+        this.recordingState.set('limit');
+        this.sendOnStop = false;
+        try {
+          this.mediaRecorder?.stop();
+        } catch {
+          // The recorder may already have stopped.
+        }
+        this.toast.error('Maximum length reached — recording stopped');
+      }
+    }, RECORDING_TICK_MS);
+  }
+
+  private clearRecordingTimer(): void {
+    if (this.recordingInterval !== null) {
+      clearInterval(this.recordingInterval);
+      this.recordingInterval = null;
+    }
+  }
+
+  private cleanupRecording(): void {
+    this.clearRecordingTimer();
+    this.mediaRecorder = null;
+    if (this.mediaStream) {
+      this.mediaStream.getTracks().forEach(track => track.stop());
+      this.mediaStream = null;
+    }
+    this.recordedChunks = [];
+  }
+
+  private handleRecorderStop(recorder: MediaRecorder): void {
+    if (this.mediaRecorder !== recorder) {
+      return;
+    }
+    const blob = new Blob(this.recordedChunks, {type: this.recorderMimeType});
+    const wasState = this.recordingState();
+    const shouldSend = this.sendOnStop;
+    const chatId = this.capturedChatId;
+    this.cleanupRecording();
+    if (shouldSend) {
+      this.sendOnStop = false;
+      this.recordedBlob = null;
+      this.recordingState.set('idle');
+      this.recordingElapsedMs.set(0);
+      this.accumulatedMs = 0;
+      this.uploadRecordedVoice(blob, chatId);
+    } else if (wasState === 'limit') {
+      this.recordedBlob = blob;
+    } else {
+      this.recordedBlob = null;
+      this.recordingState.set('idle');
+      this.recordingElapsedMs.set(0);
+      this.accumulatedMs = 0;
+    }
+  }
+
+  private uploadRecordedVoice(blob: Blob, chatId: string | undefined): void {
+    if (!chatId) {
+      this.toast.error('Could not send voice message. Try again.');
+      return;
+    }
+    const file = new File([blob], 'voice-message.webm', {type: blob.type});
+    this.messageService.uploadMessage({
+      chatId,
+      messageType: 'AUDIO',
+      body: {file}
+    }).subscribe({
+      next: () => {
+        if (this.selectedChat().Id === chatId) {
+          const message: MessageResponse = {
+            content: 'Voice message',
+            type: 'AUDIO',
+            state: 'SENT',
+            senderId: this.getSenderId(),
+            recipientId: this.getRecipientId(),
+            createdAt: new Date().toString()
+          };
+          this.chatMessages.update((messages) => [...messages, message]);
+          const url = URL.createObjectURL(blob);
+          this.localAudioObjectUrls.add(url);
+          this.localAudioUrls.set(message, url);
+          this.selectedChat.update((chat) => {
+            return {...chat, lastMessage: 'Voice message', lastMessageTime: new Date().toString()};
+          });
+        }
+        this.updateChatPreview(chatId, 'Voice message', false);
+      },
+      error: () => {
+        this.toast.error('Could not send voice message. Try again.');
+      }
+    });
   }
 
   protected onSelectEmoji(selectedEmoji: any) {
@@ -214,6 +496,9 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   protected keyDown(keyboardEvent: KeyboardEvent) {
+    if (this.recordingState() !== 'idle') {
+      return;
+    }
     if (keyboardEvent.key === 'Enter') {
       this.sendMessage()
     }
@@ -224,6 +509,9 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   protected sendMessage() {
+    if (this.recordingState() !== 'idle') {
+      return;
+    }
     if (this.messageContent) {
       const messageRequest: MessageRequest = {
         chatId: this.selectedChat().Id,
@@ -300,14 +588,16 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
       if (notification.chatId) this.markTyping(notification.chatId);
       return;
     }
-    if ((notification.type === 'MESSAGE' || notification.type === 'IMAGE') && notification.chatId) {
+    if ((notification.type === 'MESSAGE' || notification.type === 'IMAGE' || notification.type === 'AUDIO') && notification.chatId) {
       this.clearTyping(notification.chatId);
     }
     if (this.selectedChat() && this.selectedChat().Id === notification.chatId) {
       switch (notification.type) {
         case 'MESSAGE':
         case 'IMAGE':
+        case 'AUDIO':
           const message: MessageResponse = {
+            id: notification.messageId,
             senderId: notification.senderId,
             recipientId: notification.recipientId,
             content: notification.content,
@@ -315,7 +605,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
             media: notification.media,
             createdAt: new Date().toString()
           };
-          const lastMessage = notification.type === 'IMAGE' ? 'Attachment' : notification.content;
+          const lastMessage = this.previewTextFor(notification);
           this.selectedChat.update(chat => ({...chat, lastMessage, lastMessageTime: new Date().toString()}));
           this.updateChatPreview(notification.chatId as string, lastMessage, false);
           this.chatMessages.update((messages) => [...messages, message]);
@@ -329,16 +619,16 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
       }
     } else {
       if (notification.type !== 'SEEN') {
-        const lastMessage = notification.type === 'IMAGE' ? 'Attachment' : notification.content;
+        const lastMessage = this.previewTextFor(notification);
         const exists = this.chats().some(chat => chat.Id === notification.chatId);
         if (exists) {
           this.updateChatPreview(notification.chatId as string, lastMessage, true);
-        } else if (notification.type === 'MESSAGE') {
+        } else if (notification.type === 'MESSAGE' || notification.type === 'AUDIO') {
           const newChat: ChatResponse = {
             Id: notification.chatId,
             senderId: notification.senderId,
             recipientId: notification.recipientId,
-            lastMessage: notification.content,
+            lastMessage: this.previewTextFor(notification),
             name: notification.chatName,
             unreadCount: 1,
             lastMessageTime: new Date().toString()
@@ -347,6 +637,16 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
         }
       }
     }
+  }
+
+  private previewTextFor(notification: Notification): string | undefined {
+    if (notification.type === 'IMAGE') {
+      return 'Attachment';
+    }
+    if (notification.type === 'AUDIO') {
+      return 'Voice message';
+    }
+    return notification.content;
   }
 
   private markTyping(chatId: string) {
