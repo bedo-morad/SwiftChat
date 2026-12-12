@@ -178,6 +178,32 @@ class MessageServiceTest {
         verify(messageRepository, never()).save(any());
     }
 
+    @Test
+    void uploadImageRejectsNonParticipant() {
+        byte[] pngBytes = {(byte) 0x89, 'P', 'N', 'G'};
+        MockMultipartFile file = new MockMultipartFile("file", "photo.png", "image/png", pngBytes);
+
+        assertThatThrownBy(() -> messageService.uploadMessageMedia("chat-1", file, MessageType.IMAGE, authFor("outsider-1")))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+        verifyNoInteractions(fileService, notificationService);
+        verify(messageRepository, never()).save(any());
+    }
+
+    @Test
+    void uploadAudioRejectsNonParticipant() {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "voice.webm", "audio/webm;codecs=opus", EBML_BYTES);
+
+        assertThatThrownBy(() -> messageService.uploadMessageMedia("chat-1", file, MessageType.AUDIO, authFor("outsider-1")))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+        verifyNoInteractions(fileService, notificationService);
+        verify(messageRepository, never()).save(any());
+    }
+
     private Message audioMessage(Path mediaPath) {
         Message message = new Message();
         message.setId(7L);
