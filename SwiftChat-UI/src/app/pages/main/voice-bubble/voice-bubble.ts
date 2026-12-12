@@ -17,6 +17,26 @@ const PLAYBACK_SPEEDS = [1, 1.5, 2] as const;
 const METADATA_TIMEOUT_MS = 5000;
 const DURATION_COERCION_TIMEOUT_MS = 3000;
 
+/**
+ * Seek ratio for a click on the waveform container.
+ *
+ * Computed from client coordinates against the container rect so it is
+ * correct regardless of which child bar was hit. (MouseEvent.offsetX is
+ * relative to the event target's padding edge — a child bar span — not
+ * the container, so it must not be used here.)
+ */
+export function waveformSeekRatio(clientX: number, rectLeft: number, rectWidth: number): number {
+  if (
+    !Number.isFinite(clientX) ||
+    !Number.isFinite(rectLeft) ||
+    !Number.isFinite(rectWidth) ||
+    rectWidth <= 0
+  ) {
+    return 0;
+  }
+  return Math.min(1, Math.max(0, (clientX - rectLeft) / rectWidth));
+}
+
 @Component({
   selector: 'app-voice-bubble',
   templateUrl: './voice-bubble.html',
@@ -173,11 +193,14 @@ export class VoiceBubble implements OnChanges, OnDestroy {
       return;
     }
     const target = event.currentTarget as HTMLElement;
+    if (!target) {
+      return;
+    }
     const rect = target.getBoundingClientRect();
     if (!rect || rect.width <= 0) {
       return;
     }
-    const ratio = Math.min(1, Math.max(0, event.offsetX / rect.width));
+    const ratio = waveformSeekRatio(event.clientX, rect.left, rect.width);
     const d = this.duration();
     if (d === null) {
       return;
