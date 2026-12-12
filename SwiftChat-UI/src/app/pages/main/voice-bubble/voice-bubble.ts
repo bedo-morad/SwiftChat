@@ -424,6 +424,11 @@ export class VoiceBubble implements OnChanges, OnDestroy {
     } catch {
       // Ignore pause failures while recovering.
     }
+    // Register the metadata wait before load(): readyState still holds its
+    // stale pre-reset value in this synchronous turn, so the shortcut in
+    // waitForLoadedMetadata() would resolve before the reload finishes and
+    // play() would race Chromium's pipeline reset into another demuxer error.
+    const metadataWait = this.waitForLoadedMetadata(audio, METADATA_TIMEOUT_MS, true);
     try {
       audio.load();
     } catch {
@@ -434,7 +439,7 @@ export class VoiceBubble implements OnChanges, OnDestroy {
     } catch {
       // Playback rate is best-effort.
     }
-    await this.waitForLoadedMetadata(audio, METADATA_TIMEOUT_MS);
+    await metadataWait;
     if (generation !== this.sourceGeneration) {
       return false;
     }
@@ -449,8 +454,9 @@ export class VoiceBubble implements OnChanges, OnDestroy {
   private waitForLoadedMetadata(
     audio: HTMLAudioElement,
     timeoutMs: number,
+    forceEventWait = false,
   ): Promise<boolean> {
-    if (audio.readyState >= 1) {
+    if (!forceEventWait && audio.readyState >= 1) {
       return Promise.resolve(true);
     }
     return new Promise<boolean>((resolve) => {
