@@ -113,6 +113,10 @@ export class VoiceBubble implements OnChanges, OnDestroy {
     if (this.isLoading()) {
       return;
     }
+    if (this.hasError()) {
+      this.hasError.set(false);
+      this.invalidateAudioElement();
+    }
     const audio = this.ensureAudio();
     const generation = this.sourceGeneration;
     const ready = await this.ensureSource();
@@ -292,6 +296,23 @@ export class VoiceBubble implements OnChanges, OnDestroy {
     this.hasError.set(this.computeUnsupported());
   }
 
+  // Discard the cached element without revoking ownObjectUrl or resetting
+  // durationSeekAttempted, so the next play reattaches the cached URL to a
+  // fresh element instead of seeking the old one (which fails on some WebM
+  // files in Chromium). resetPlaybackState() keeps its distinct revoke path.
+  private invalidateAudioElement(): void {
+    this.sourceGeneration++;
+    this.sourceLoaded = false;
+    if (this.audio) {
+      try {
+        this.audio.pause();
+      } catch {
+        // Ignore pause failures while discarding the element.
+      }
+    }
+    this.audio = null;
+  }
+
   private ensureAudio(): HTMLAudioElement {
     if (this.audio) {
       return this.audio;
@@ -302,6 +323,9 @@ export class VoiceBubble implements OnChanges, OnDestroy {
     audio.preload = 'auto';
     audio.playbackRate = PLAYBACK_SPEEDS[this.speedIndex()];
     audio.addEventListener('loadedmetadata', () => {
+      if (this.audio !== audio) {
+        return;
+      }
       const d = audio.duration;
       if (Number.isFinite(d)) {
         this.duration.set(d);
@@ -311,6 +335,9 @@ export class VoiceBubble implements OnChanges, OnDestroy {
       // or leave the element in a terminal pipeline-error state.
     });
     audio.addEventListener('durationchange', () => {
+      if (this.audio !== audio) {
+        return;
+      }
       const d = audio.duration;
       if (Number.isFinite(d)) {
         this.duration.set(d);
@@ -326,20 +353,33 @@ export class VoiceBubble implements OnChanges, OnDestroy {
       }
     });
     audio.addEventListener('timeupdate', () => {
+      if (this.audio !== audio) {
+        return;
+      }
       this.currentTime.set(audio.currentTime || 0);
     });
     audio.addEventListener('ended', () => {
+      if (this.audio !== audio) {
+        return;
+      }
       this.isPlaying.set(false);
       this.currentTime.set(0);
+      this.invalidateAudioElement();
     });
     audio.addEventListener('play', () => {
+      if (this.audio !== audio) {
+        return;
+      }
       this.isPlaying.set(true);
     });
     audio.addEventListener('pause', () => {
+      if (this.audio !== audio) {
+        return;
+      }
       this.isPlaying.set(false);
     });
     audio.addEventListener('error', () => {
-      if (!this.sourceLoaded || this.durationCoercePending) {
+      if (this.audio !== audio || !this.sourceLoaded || this.durationCoercePending) {
         return;
       }
       this.isPlaying.set(false);
@@ -518,9 +558,10 @@ export class VoiceBubble implements OnChanges, OnDestroy {
       return true;
     }
     const local = this.localUrl();
-    if (local) {
+    const reusableUrl = local || this.ownObjectUrl;
+    if (reusableUrl) {
       try {
-        audio.src = local;
+        audio.src = reusableUrl;
       } catch {
         this.hasError.set(true);
         return false;
