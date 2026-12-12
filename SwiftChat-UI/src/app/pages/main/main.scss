@@ -319,20 +319,40 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
 }
 
 .rec-wave {
-  flex: 1;
+  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
   height: 28px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 2px;
   overflow: hidden;
 }
 
 .rec-bar {
-  width: 3px;
-  flex: 0 0 auto;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 5px;
   border-radius: 2px;
   background: var(--swift-primary);
+  transform-origin: center;
+  animation: rec-bar-wave 0.9s ease-in-out infinite alternate;
+}
+
+.rec-wave.paused .rec-bar,
+.rec-wave.limit .rec-bar {
+  background: var(--swift-text-muted);
+  animation-play-state: paused;
+}
+
+@keyframes rec-bar-wave {
+  from { transform: scaleY(0.35); }
+  to { transform: scaleY(1.15); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec-bar { animation: none; }
 }
 
 .rec-send {

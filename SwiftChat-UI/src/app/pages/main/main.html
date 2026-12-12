@@ -100,9 +100,11 @@
               </button>
               <span class="rec-dot" [class.paused]="recordingState() === 'paused'" aria-hidden="true"></span>
               <span class="rec-timer">{{ formatRecordingTimer(recordingElapsedMs()) }}</span>
-              <span class="rec-wave" aria-hidden="true">
+              <span class="rec-wave" [class.paused]="recordingState() === 'paused'"
+                    [class.limit]="recordingState() === 'limit'" aria-hidden="true">
                 @for (bar of recordingBars; track $index) {
-                  <span class="rec-bar" [style.height.px]="bar"></span>
+                  <span class="rec-bar" [style.height.px]="bar"
+                        [style.animation-delay]="'-' + ($index * 70) + 'ms'"></span>
                 }
               </span>
               <button class="icon-button" type="button"
