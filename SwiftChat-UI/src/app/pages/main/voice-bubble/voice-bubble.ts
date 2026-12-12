@@ -14,6 +14,8 @@ import { formatRecordingTimer } from '../../../services/voice-recorder';
 
 const WAVEFORM_BAR_COUNT = 30;
 const PLAYBACK_SPEEDS = [1, 1.5, 2] as const;
+const METADATA_TIMEOUT_MS = 5000;
+const DURATION_COERCION_TIMEOUT_MS = 3000;
 
 @Component({
   selector: 'app-voice-bubble',
@@ -112,8 +114,13 @@ export class VoiceBubble implements OnChanges, OnDestroy {
       return;
     }
     const audio = this.ensureAudio();
+    const generation = this.sourceGeneration;
     const ready = await this.ensureSource();
-    if (!ready) {
+    if (!ready || generation !== this.sourceGeneration) {
+      return;
+    }
+    const prepared = await this.preparePlayback(audio, generation);
+    if (!prepared || generation !== this.sourceGeneration) {
       return;
     }
     try {
@@ -121,10 +128,22 @@ export class VoiceBubble implements OnChanges, OnDestroy {
       if (result instanceof Promise) {
         await result;
       }
+      if (generation !== this.sourceGeneration) {
+        return;
+      }
       this.isPlaying.set(true);
-    } catch {
+    } catch (error) {
+      if (generation !== this.sourceGeneration) {
+        return;
+      }
       this.isPlaying.set(false);
-      this.hasError.set(true);
+      const isAbortError =
+        error instanceof DOMException
+          ? error.name === 'AbortError'
+          : (error as { name?: unknown } | null)?.name === 'AbortError';
+      if (!isAbortError) {
+        this.hasError.set(true);
+      }
     }
   }
 
@@ -284,15 +303,10 @@ export class VoiceBubble implements OnChanges, OnDestroy {
       const d = audio.duration;
       if (Number.isFinite(d)) {
         this.duration.set(d);
-      } else if (!this.durationSeekAttempted) {
-        this.durationSeekAttempted = true;
-        this.durationCoercePending = true;
-        try {
-          audio.currentTime = Number.MAX_SAFE_INTEGER;
-        } catch {
-          // Duration coercion is best-effort.
-        }
       }
+      // Non-finite durations are coerced in preparePlayback(), awaited
+      // before play(), so a failed coercion seek cannot interrupt play()
+      // or leave the element in a terminal pipeline-error state.
     });
     audio.addEventListener('durationchange', () => {
       const d = audio.duration;
@@ -323,7 +337,7 @@ export class VoiceBubble implements OnChanges, OnDestroy {
       this.isPlaying.set(false);
     });
     audio.addEventListener('error', () => {
-      if (!this.sourceLoaded) {
+      if (!this.sourceLoaded || this.durationCoercePending) {
         return;
       }
       this.isPlaying.set(false);
@@ -346,6 +360,148 @@ export class VoiceBubble implements OnChanges, OnDestroy {
       return;
     }
     this.currentTime.set(clamped);
+  }
+
+  private async preparePlayback(
+    audio: HTMLAudioElement,
+    generation: number,
+  ): Promise<boolean> {
+    if (audio.readyState < 1) {
+      this.isLoading.set(true);
+      await this.waitForLoadedMetadata(audio, METADATA_TIMEOUT_MS);
+      if (generation !== this.sourceGeneration) {
+        return false;
+      }
+      this.isLoading.set(false);
+      // On error/timeout, fall through and let play() surface genuine
+      // failures; a still-NaN duration simply skips coercion below.
+    }
+    if (generation !== this.sourceGeneration) {
+      return false;
+    }
+    const d = audio.duration;
+    if (Number.isFinite(d)) {
+      this.duration.set(d);
+      return true;
+    }
+    // Only an infinite duration (common for MediaRecorder WebM) can be
+    // coerced by seeking to the end. NaN means metadata has not loaded.
+    if (d !== Infinity || this.durationSeekAttempted) {
+      return true;
+    }
+    this.durationSeekAttempted = true;
+    this.durationCoercePending = true;
+    this.isLoading.set(true);
+    let coerced = false;
+    try {
+      audio.currentTime = Number.MAX_SAFE_INTEGER;
+      coerced = await this.waitForCoercedDuration(audio, DURATION_COERCION_TIMEOUT_MS);
+    } catch {
+      coerced = false;
+    }
+    if (generation !== this.sourceGeneration) {
+      return false;
+    }
+    if (coerced && Number.isFinite(audio.duration)) {
+      this.duration.set(audio.duration);
+      this.durationCoercePending = false;
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // Resetting after coercion is best-effort.
+      }
+      this.currentTime.set(0);
+      this.isLoading.set(false);
+      return true;
+    }
+    // Coercion seek failed or timed out (Chromium's demuxer can error on
+    // the seek). That alone must not mark the message unplayable: reset
+    // the element pipeline with load() on the same src and play from the
+    // start instead. Keep durationCoercePending set during the reload so
+    // a late error from the failed seek stays suppressed.
+    try {
+      audio.pause();
+    } catch {
+      // Ignore pause failures while recovering.
+    }
+    try {
+      audio.load();
+    } catch {
+      // Ignore load failures while recovering; play() will surface them.
+    }
+    try {
+      audio.playbackRate = PLAYBACK_SPEEDS[this.speedIndex()];
+    } catch {
+      // Playback rate is best-effort.
+    }
+    await this.waitForLoadedMetadata(audio, METADATA_TIMEOUT_MS);
+    if (generation !== this.sourceGeneration) {
+      return false;
+    }
+    this.durationCoercePending = false;
+    this.isLoading.set(false);
+    if (Number.isFinite(audio.duration)) {
+      this.duration.set(audio.duration);
+    }
+    return true;
+  }
+
+  private waitForLoadedMetadata(
+    audio: HTMLAudioElement,
+    timeoutMs: number,
+  ): Promise<boolean> {
+    if (audio.readyState >= 1) {
+      return Promise.resolve(true);
+    }
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (value: boolean): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        audio.removeEventListener('loadedmetadata', onLoaded);
+        audio.removeEventListener('error', onError);
+        resolve(value);
+      };
+      const onLoaded = (): void => finish(true);
+      const onError = (): void => finish(false);
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      audio.addEventListener('loadedmetadata', onLoaded);
+      audio.addEventListener('error', onError);
+    });
+  }
+
+  private waitForCoercedDuration(
+    audio: HTMLAudioElement,
+    timeoutMs: number,
+  ): Promise<boolean> {
+    if (Number.isFinite(audio.duration)) {
+      return Promise.resolve(true);
+    }
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (value: boolean): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        audio.removeEventListener('durationchange', onDurationChange);
+        audio.removeEventListener('error', onError);
+        resolve(value);
+      };
+      const onDurationChange = (): void => {
+        if (Number.isFinite(audio.duration)) {
+          finish(true);
+        }
+      };
+      const onError = (): void => finish(false);
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      audio.addEventListener('durationchange', onDurationChange);
+      audio.addEventListener('error', onError);
+    });
   }
 
   private async ensureSource(): Promise<boolean> {
