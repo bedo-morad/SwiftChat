@@ -297,7 +297,9 @@ export class VoiceBubble implements OnChanges, OnDestroy {
       return this.audio;
     }
     const audio = new Audio();
-    audio.preload = 'metadata';
+    // 'metadata' preload makes Chromium seek on play(), which fails on some
+    // MediaRecorder WebM files; 'auto' streams sequentially instead.
+    audio.preload = 'auto';
     audio.playbackRate = PLAYBACK_SPEEDS[this.speedIndex()];
     audio.addEventListener('loadedmetadata', () => {
       const d = audio.duration;
