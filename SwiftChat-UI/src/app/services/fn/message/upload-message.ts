@@ -10,7 +10,7 @@ import { RequestBuilder } from '../../request-builder';
 
 export interface UploadMessage$Params {
   chatId: string;
-  messageType?: 'TEXT' | 'IMAGE' | 'AUDIO' | 'VIDEO';
+  messageType?: 'IMAGE' | 'AUDIO';
       body?: {
 'file': Blob;
 }

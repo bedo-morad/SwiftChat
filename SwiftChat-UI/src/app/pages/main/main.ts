@@ -18,7 +18,7 @@ import {VoiceBubble} from './voice-bubble/voice-bubble';
 import {
   formatRecordingTimer as formatRecordingTimerUtil,
   selectRecorderMimeType
-} from '../../services/voice-recorder';
+} from '../../utils/voice-recorder';
 
 const TYPING_SEND_INTERVAL_MS = 2000;
 const TYPING_EXPIRY_MS = 3000;
@@ -48,7 +48,9 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   recordingState = signal<'idle' | 'recording' | 'paused' | 'limit'>('idle');
   recordingElapsedMs = signal(0);
   readonly recordingBars: number[] = Array.from({length: 36}, (_, i) => 8 + ((i * 5 + 3) % 13));
-  private readonly localAudioUrls = new WeakMap<object, string>();
+  private localAudioUrls = new WeakMap<object, string>();
+  private readonly localAudioObjectUrls = new Set<string>();
+  private recordGeneration = 0;
   private mediaRecorder: MediaRecorder | null = null;
   private mediaStream: MediaStream | null = null;
   private recordedChunks: BlobPart[] = [];
@@ -79,7 +81,9 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   ngOnDestroy(): void {
+    this.recordGeneration++;
     this.cancelRecording();
+    this.revokeLocalAudioUrls();
     this.typingTimers.forEach(timer => clearTimeout(timer));
     this.typingTimers.clear();
     if (this.socketClient !== null) {
@@ -113,6 +117,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
 
   protected chatSelected(chatResponse: ChatResponse) {
     this.cancelRecording();
+    this.revokeLocalAudioUrls();
     this.lastTypingSentAt = 0;
     const knownChat = this.chats().find(chat => chat.Id === chatResponse.Id);
     const selectedChat = knownChat
@@ -206,7 +211,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
                 content: 'Attachment',
                 type: "IMAGE",
                 state: "SENT",
-                media: [mediaLines],
+                media: mediaLines,
                 createdAt: new Date().toString()
               };
               this.chatMessages.update((messages) => [...messages, message]);
@@ -226,6 +231,12 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     return this.localAudioUrls.get(message) ?? null;
   }
 
+  private revokeLocalAudioUrls(): void {
+    this.localAudioObjectUrls.forEach(url => URL.revokeObjectURL(url));
+    this.localAudioObjectUrls.clear();
+    this.localAudioUrls = new WeakMap<object, string>();
+  }
+
   protected async startRecording(): Promise<void> {
     if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       this.toast.error('Voice messages are not supported in this browser');
@@ -237,10 +248,15 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
       return;
     }
     let stream: MediaStream;
+    const generation = ++this.recordGeneration;
     try {
       stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1}});
     } catch {
       this.toast.error('Microphone access is required to record voice messages');
+      return;
+    }
+    if (generation !== this.recordGeneration) {
+      stream.getTracks().forEach(track => track.stop());
       return;
     }
     this.recordedChunks = [];
@@ -338,6 +354,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   protected cancelRecording(): void {
+    this.recordGeneration++;
     this.sendOnStop = false;
     this.recordedBlob = null;
     this.recordingState.set('idle');
@@ -434,19 +451,23 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
       body: {file}
     }).subscribe({
       next: () => {
-        const message: MessageResponse = {
-          content: 'Voice message',
-          type: 'AUDIO',
-          state: 'SENT',
-          senderId: this.getSenderId(),
-          recipientId: this.getRecipientId(),
-          createdAt: new Date().toString()
-        };
-        this.chatMessages.update((messages) => [...messages, message]);
-        this.localAudioUrls.set(message, URL.createObjectURL(blob));
-        this.selectedChat.update((chat) => {
-          return {...chat, lastMessage: 'Voice message', lastMessageTime: new Date().toString()};
-        });
+        if (this.selectedChat().Id === chatId) {
+          const message: MessageResponse = {
+            content: 'Voice message',
+            type: 'AUDIO',
+            state: 'SENT',
+            senderId: this.getSenderId(),
+            recipientId: this.getRecipientId(),
+            createdAt: new Date().toString()
+          };
+          this.chatMessages.update((messages) => [...messages, message]);
+          const url = URL.createObjectURL(blob);
+          this.localAudioObjectUrls.add(url);
+          this.localAudioUrls.set(message, url);
+          this.selectedChat.update((chat) => {
+            return {...chat, lastMessage: 'Voice message', lastMessageTime: new Date().toString()};
+          });
+        }
         this.updateChatPreview(chatId, 'Voice message', false);
       },
       error: () => {

@@ -77,10 +77,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "TEXT",
                 "IMAGE",
-                "AUDIO",
-                "VIDEO"
+                "AUDIO"
               ]
             }
           }
@@ -403,11 +401,8 @@
             "format": "date-time"
           },
           "media": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "byte"
-            }
+            "type": "string",
+            "format": "byte"
           }
         }
       },
