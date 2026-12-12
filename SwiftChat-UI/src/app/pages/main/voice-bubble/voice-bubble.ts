@@ -128,6 +128,11 @@ export class VoiceBubble implements OnChanges, OnDestroy {
       return;
     }
     try {
+      audio.playbackRate = PLAYBACK_SPEEDS[this.speedIndex()];
+    } catch {
+      // Playback rate is best-effort.
+    }
+    try {
       const result = audio.play() as unknown;
       if (result instanceof Promise) {
         await result;
