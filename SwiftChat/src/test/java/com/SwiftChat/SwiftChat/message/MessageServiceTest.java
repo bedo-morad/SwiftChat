@@ -19,6 +19,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.file.Files;
@@ -291,6 +293,32 @@ class MessageServiceTest {
         MessageResponse response = messageService.saveMessage(request);
 
         assertThat(response.getId()).isEqualTo(42L);
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq("recipient-1"), captor.capture());
+        assertThat(captor.getValue().getType()).isEqualTo(NotificationType.MESSAGE);
+        assertThat(captor.getValue().getMessageId()).isEqualTo(42L);
+    }
+
+    @Test
+    void saveMessageDefersNotificationUntilAfterCommit() {
+        stubMapperWithId();
+        MessageRequest request = MessageRequest.builder()
+                .chatId("chat-1").senderId("sender-1").recipientId("recipient-1")
+                .content("hello").messageType(MessageType.TEXT).build();
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            messageService.saveMessage(request);
+
+            var synchronizations = TransactionSynchronizationManager.getSynchronizations();
+            assertThat(synchronizations).hasSize(1);
+            verify(notificationService, never()).sendNotification(anyString(), any());
+
+            synchronizations.forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
         ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
         verify(notificationService).sendNotification(eq("recipient-1"), captor.capture());
         assertThat(captor.getValue().getType()).isEqualTo(NotificationType.MESSAGE);

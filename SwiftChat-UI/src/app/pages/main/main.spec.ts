@@ -419,6 +419,38 @@ describe('Main', () => {
     expect(component.chatMessages().at(-1)?.id).toBe(77);
   });
 
+  it('carries the server id on a locally uploaded image', async () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    const file = new File(['img'], 'photo.jpg', {type: 'image/jpeg'});
+    (component as any).uploadMedia({files: [file]});
+    await new Promise(resolve => setTimeout(resolve, 30));
+    fixture.detectChanges();
+
+    expect(messageService.uploadMessage).toHaveBeenCalledWith(expect.objectContaining({chatId: 'chat-1'}));
+    expect(component.chatMessages().at(-1)?.id).toBe(78);
+    expect(component.chatMessages().at(-1)?.type).toBe('IMAGE');
+  });
+
+  it('carries the server id on a locally recorded voice message', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    (URL as any).createObjectURL = vi.fn(() => 'blob:voice');
+
+    (component as any).uploadRecordedVoice(new Blob(['x'], {type: 'audio/webm'}), 'chat-1');
+    fixture.detectChanges();
+
+    expect(messageService.uploadMessage).toHaveBeenCalledWith(expect.objectContaining({
+      chatId: 'chat-1',
+      messageType: 'AUDIO',
+    }));
+    expect(component.chatMessages().at(-1)?.id).toBe(78);
+    expect(component.chatMessages().at(-1)?.type).toBe('AUDIO');
+  });
+
   it('removes the message on a DELETED notification in the open chat and carries inbound ids', () => {
     const root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();

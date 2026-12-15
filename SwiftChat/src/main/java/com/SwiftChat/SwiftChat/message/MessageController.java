@@ -24,11 +24,17 @@ public class MessageController {
     private final MessageService messageService;
 
     @PostMapping
+    @ApiResponse(responseCode = "201", description = "Created",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = MessageResponse.class)))
     public ResponseEntity<MessageResponse> saveMessage(@RequestBody MessageRequest message) {
         return ResponseEntity.status(HttpStatus.CREATED).body(messageService.saveMessage(message));
     }
 
     @PostMapping(value = "/upload-media",consumes = "multipart/form-data")
+    @ApiResponse(responseCode = "201", description = "Created",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = MessageResponse.class)))
     public ResponseEntity<MessageResponse> uploadMessage(
             @RequestParam("chatId") String chatId,
             @RequestParam(value = "messageType", required = false, defaultValue = "IMAGE") MessageType messageType,

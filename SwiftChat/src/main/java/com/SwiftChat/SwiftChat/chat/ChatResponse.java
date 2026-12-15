@@ -1,5 +1,6 @@
 package com.SwiftChat.SwiftChat.chat;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 
 import java.time.LocalDateTime;
@@ -19,6 +20,7 @@ public class ChatResponse {
     private boolean isRecipientOnline;
     private String senderId;
     private String recipientId;
+    @Schema(nullable = true)
     private LocalDateTime favoritedAt;
 
 }

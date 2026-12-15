@@ -61,7 +61,7 @@ public class MessageService {
                 .type(NotificationType.MESSAGE)
                 .chatName(chat.getTargetChatName(savedMessage.getSenderId()))
                 .build();
-        notificationService.sendNotification(savedMessage.getRecipientId(), notification);
+        registerAfterCommit(() -> notificationService.sendNotification(savedMessage.getRecipientId(), notification));
         log.info("Saved message {} in chat {}", savedMessage.getId(), chat.getId());
         return messageMapper.toMessageResponse(savedMessage);
     }
@@ -129,7 +129,7 @@ public class MessageService {
                 .type(type == MessageType.AUDIO ? NotificationType.AUDIO : NotificationType.IMAGE)
                 .media(type == MessageType.AUDIO ? null : FileUtils.readFileFromLocation(filePath))
                 .build();
-        notificationService.sendNotification(recipientId, notification);
+        registerAfterCommit(() -> notificationService.sendNotification(recipientId, notification));
         log.info("Uploaded {} message {} in chat {}", type, savedMessage.getId(), chat.getId());
         return messageMapper.toMessageResponse(savedMessage);
     }
@@ -144,7 +144,6 @@ public class MessageService {
         final String chatId = message.getChat() != null ? message.getChat().getId() : null;
         final String senderId = message.getSenderId();
         final String recipientId = message.getRecipientId();
-        final MessageType type = message.getType();
         final String mediaFilePath = message.getMediaFilePath();
         messageRepository.delete(message);
         log.info("Deleted message {} from chat {}", messageId, chatId);
@@ -163,15 +162,19 @@ public class MessageService {
             notificationService.sendNotification(recipientId, notification);
             notificationService.sendNotification(senderId, notification);
         };
+        registerAfterCommit(afterDelete);
+    }
+
+    private void registerAfterCommit(Runnable action) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    afterDelete.run();
+                    action.run();
                 }
             });
         } else {
-            afterDelete.run();
+            action.run();
         }
     }
 
