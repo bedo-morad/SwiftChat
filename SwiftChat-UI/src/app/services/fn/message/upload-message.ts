@@ -11,6 +11,7 @@ import { MessageResponse } from '../../models/message-response';
 
 export interface UploadMessage$Params {
   chatId: string;
+  messageType?: 'TEXT' | 'IMAGE' | 'AUDIO' | 'VIDEO';
       body?: {
 'file': Blob;
 }
@@ -20,6 +21,7 @@ export function uploadMessage(http: HttpClient, rootUrl: string, params: UploadM
   const rb = new RequestBuilder(rootUrl, uploadMessage.PATH, 'post');
   if (params) {
     rb.query('chatId', params.chatId, {});
+    rb.query('messageType', params.messageType, {});
     rb.body(params.body, 'multipart/form-data');
   }
 

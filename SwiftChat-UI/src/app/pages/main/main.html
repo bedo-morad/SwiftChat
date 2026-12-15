@@ -51,6 +51,9 @@
               <div class="message-bubble" [class.has-open-menu]="isMenuFor(message)">
                 @if (message.type === 'TEXT') {
                   <span class="message-content">{{ message.content }}</span>
+                } @else if (message.type === 'AUDIO') {
+                  <app-voice-bubble [message]="message" [localUrl]="localAudioUrl(message)"
+                                    [sent]="isSelfMessage(message)"/>
                 } @else if (message.media) {
                   <img class="message-media" [src]="'data:image/jpg;base64,' + message.media"
                        alt="Shared attachment">
@@ -97,35 +100,80 @@
         </div>
 
         <footer class="composer">
-          <button class="icon-button" type="button" aria-label="Attach a file" title="Attach file"
-                  (click)="inputFile.click()">
-            <i class="fas fa-paperclip" aria-hidden="true"></i>
-          </button>
-          <input #inputFile type="file" hidden
-                 accept=".jpg, .jpeg, .png, .svg, .mp4, .mov, .mp3"
-                 (change)="uploadMedia($event.target)">
-          <button class="icon-button" type="button" aria-label="Choose an emoji" title="Emoji"
-                  [attr.aria-expanded]="showEmojis()" (click)="showEmojis.set(!showEmojis())">
-            <i class="fa-regular fa-face-smile" aria-hidden="true"></i>
-          </button>
-          @if (showEmojis()) {
-            <emoji-mart class="emojis-panel" [set]="'apple'" title="Pick an emoji"
-                        emoji="smile" (emojiClick)="onSelectEmoji($event)"></emoji-mart>
-          }
-          <input class="message-input" type="text" aria-label="Message"
-                 placeholder="Write a message" [(ngModel)]="messageContent"
-                 (ngModelChange)="onMessageInput($event)"
-                 (keydown)="keyDown($event)" (click)="onClick()">
-          @if (messageContent) {
-            <button class="send-button" type="button" aria-label="Send message" title="Send"
-                    (click)="sendMessage()">
-              <i class="fas fa-paper-plane" aria-hidden="true"></i>
-            </button>
+          @if (recordingState() !== 'idle') {
+            <div class="recording-bar">
+              <button class="icon-button rec-cancel" type="button" aria-label="Cancel recording"
+                      title="Cancel recording" (click)="cancelRecording()">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+                     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                  <path d="M4 7h16"></path>
+                  <path d="M10 7V5h4v2"></path>
+                  <path d="M6 7l1 13h10l1-13"></path>
+                  <path d="M10 11v6"></path>
+                  <path d="M14 11v6"></path>
+                </svg>
+              </button>
+              <span class="rec-dot" [class.paused]="recordingState() === 'paused'" aria-hidden="true"></span>
+              <span class="rec-timer">{{ formatRecordingTimer(recordingElapsedMs()) }}</span>
+              <span class="rec-wave" [class.paused]="recordingState() === 'paused'"
+                    [class.limit]="recordingState() === 'limit'" aria-hidden="true">
+                @for (bar of recordingBars; track $index) {
+                  <span class="rec-bar" [style.height.px]="bar"
+                        [style.animation-delay]="'-' + ($index * 70) + 'ms'"></span>
+                }
+              </span>
+              <button class="icon-button" type="button"
+                      [attr.aria-label]="recordingState() === 'paused' ? 'Resume recording' : 'Pause recording'"
+                      [title]="recordingState() === 'paused' ? 'Resume recording' : 'Pause recording'"
+                      [disabled]="recordingState() === 'limit'" (click)="togglePauseResume()">
+                @if (recordingState() === 'paused') {
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                    <path d="M8 5v14l11-7z" fill="currentColor"></path>
+                  </svg>
+                } @else {
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                    <rect x="6" y="5" width="4" height="14" fill="currentColor"></rect>
+                    <rect x="14" y="5" width="4" height="14" fill="currentColor"></rect>
+                  </svg>
+                }
+              </button>
+              <button class="send-button rec-send" type="button" aria-label="Send voice message"
+                      title="Send voice message" (click)="stopAndSend()">
+                <i class="fas fa-paper-plane" aria-hidden="true"></i>
+              </button>
+            </div>
           } @else {
-            <button class="icon-button future-microphone" type="button" hidden
-                    aria-label="Record a voice message" title="Voice message">
-              <i class="fas fa-microphone" aria-hidden="true"></i>
+            <button class="icon-button" type="button" aria-label="Attach a file" title="Attach file"
+                    (click)="inputFile.click()">
+              <i class="fas fa-paperclip" aria-hidden="true"></i>
             </button>
+            <input #inputFile type="file" hidden
+                   accept=".jpg, .jpeg, .png, .svg, .mp4, .mov, .mp3"
+                   (change)="uploadMedia($event.target)">
+            <button class="icon-button" type="button" aria-label="Choose an emoji" title="Emoji"
+                    [attr.aria-expanded]="showEmojis()" (click)="showEmojis.set(!showEmojis())">
+              <i class="fa-regular fa-face-smile" aria-hidden="true"></i>
+            </button>
+            @if (showEmojis()) {
+              <emoji-mart class="emojis-panel" [set]="'apple'" title="Pick an emoji"
+                          emoji="smile" (emojiClick)="onSelectEmoji($event)"></emoji-mart>
+            }
+            <input class="message-input" type="text" aria-label="Message"
+                   placeholder="Write a message" [(ngModel)]="messageContent"
+                   (ngModelChange)="onMessageInput($event)"
+                   (keydown)="keyDown($event)" (click)="onClick()">
+            @if (messageContent) {
+              <button class="send-button" type="button" aria-label="Send message" title="Send"
+                      (click)="sendMessage()">
+                <i class="fas fa-paper-plane" aria-hidden="true"></i>
+              </button>
+            } @else {
+              <button class="icon-button future-microphone" type="button"
+                      aria-label="Record a voice message" title="Voice message" (click)="startRecording()">
+                <i class="fas fa-microphone" aria-hidden="true"></i>
+              </button>
+            }
           }
         </footer>
       </section>

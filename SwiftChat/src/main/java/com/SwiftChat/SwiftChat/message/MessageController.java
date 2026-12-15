@@ -1,9 +1,13 @@
 package com.SwiftChat.SwiftChat.message;
 
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -27,11 +31,12 @@ public class MessageController {
     @PostMapping(value = "/upload-media",consumes = "multipart/form-data")
     public ResponseEntity<MessageResponse> uploadMessage(
             @RequestParam("chatId") String chatId,
+            @RequestParam(value = "messageType", required = false, defaultValue = "IMAGE") MessageType messageType,
             @Parameter()
             @RequestParam("file") MultipartFile file,
             Authentication authentication
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(messageService.uploadMessageMedia(chatId, file, authentication));
+        return ResponseEntity.status(HttpStatus.CREATED).body(messageService.uploadMessageMedia(chatId, file, messageType, authentication));
     }
 
     @DeleteMapping("/{messageId}")
@@ -57,5 +62,16 @@ public class MessageController {
             @PathVariable("chatId") String chatId
     ) {
         return ResponseEntity.ok(messageService.findChatMessages(chatId));
+    }
+
+    @GetMapping(value = "/{messageId}/media", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @ApiResponse(responseCode = "200", description = "OK",
+            content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE,
+                    schema = @Schema(type = "string", format = "binary")))
+    public ResponseEntity<byte[]> getMessageMedia(
+            @PathVariable("messageId") Long messageId,
+            Authentication authentication
+    ) {
+        return messageService.getMessageMedia(messageId, authentication);
     }
 }

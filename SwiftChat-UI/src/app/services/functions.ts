@@ -13,6 +13,8 @@ export type { SetMessagesToSeen$Params as SetMessagesToSeen$Params } from './fn/
 export { setMessagesToSeen as setMessagesToSeen } from './fn/message/set-messages-to-seen';
 export type { UploadMessage$Params as UploadMessage$Params } from './fn/message/upload-message';
 export { uploadMessage as uploadMessage } from './fn/message/upload-message';
+export type { GetMessageMedia$Params as GetMessageMedia$Params } from './fn/message/get-message-media';
+export { getMessageMedia as getMessageMedia } from './fn/message/get-message-media';
 export type { GetMessagesByChatId$Params as GetMessagesByChatId$Params } from './fn/message/get-messages-by-chat-id';
 export { getMessagesByChatId as getMessagesByChatId } from './fn/message/get-messages-by-chat-id';
 export type { DeleteMessage$Params as DeleteMessage$Params } from './fn/message/delete-message';

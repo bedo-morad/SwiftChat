@@ -116,6 +116,21 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "messageType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "IMAGE",
+              "enum": [
+                "TEXT",
+                "IMAGE",
+                "AUDIO",
+                "VIDEO"
+              ]
+            }
           }
         ],
         "requestBody": {
@@ -225,6 +240,38 @@
                   "items": {
                     "$ref": "#/components/schemas/UserResponse"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/messages/{messageId}/media": {
+      "get": {
+        "tags": [
+          "Message"
+        ],
+        "operationId": "getMessageMedia",
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }

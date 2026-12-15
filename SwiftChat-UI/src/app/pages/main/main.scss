@@ -223,175 +223,6 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
   color: var(--swift-primary-bright);
 }
 
-.message-menu-trigger {
-  width: 24px;
-  height: 24px;
-  display: grid;
-  place-items: center;
-  flex: none;
-  padding: 0;
-  border: 1px solid var(--swift-border-strong);
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.28);
-  color: var(--swift-text);
-  font-size: 0.7rem;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 120ms ease;
-
-  &:focus-visible {
-    opacity: 1;
-    outline: none;
-    box-shadow: var(--swift-focus-ring);
-  }
-}
-
-.message-row:hover .message-menu-trigger,
-.message-row:focus-within .message-menu-trigger,
-.message-bubble.has-open-menu .message-menu-trigger {
-  opacity: 1;
-}
-
-@media (pointer: coarse) {
-  .message-menu-trigger {
-    width: 44px;
-    height: 44px;
-    opacity: 1;
-    font-size: 0.85rem;
-  }
-}
-
-.message-menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  z-index: 40;
-  min-width: 168px;
-  padding: 6px;
-  border: 1px solid var(--swift-border-strong);
-  border-radius: 10px;
-  background: #171a18;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
-
-  &::before {
-    content: "";
-    position: absolute;
-    right: 30px;
-    width: 12px;
-    height: 12px;
-    transform: rotate(45deg);
-    background: #171a18;
-  }
-
-  &:not(.menu-above)::before {
-    top: -7px;
-    border-top: 1px solid var(--swift-border-strong);
-    border-left: 1px solid var(--swift-border-strong);
-  }
-
-  &.menu-above {
-    top: auto;
-    bottom: calc(100% + 6px);
-
-    &::before {
-      bottom: -7px;
-      border-bottom: 1px solid var(--swift-border-strong);
-      border-right: 1px solid var(--swift-border-strong);
-    }
-  }
-}
-
-.message-menu-item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--swift-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-
-  &.delete-item {
-    color: var(--swift-danger);
-  }
-
-  &:hover {
-    background: rgba(255, 107, 114, 0.12);
-  }
-
-  &:focus-visible {
-    outline: none;
-    box-shadow: var(--swift-focus-ring);
-  }
-}
-
-.delete-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: rgba(3, 5, 4, 0.66);
-}
-
-.delete-modal {
-  width: min(420px, 100%);
-  padding: 24px;
-  border: 1px solid var(--swift-border-strong);
-  border-radius: 14px;
-  background: #141715;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-
-  h2 {
-    margin: 0 0 10px;
-    font-size: 1.15rem;
-  }
-
-  p {
-    margin: 0;
-    color: var(--swift-text-muted);
-    line-height: 1.5;
-  }
-}
-
-.delete-modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 22px;
-}
-
-.delete-cancel, .delete-confirm {
-  padding: 10px 18px;
-  border-radius: 8px;
-  font: inherit;
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: none;
-    box-shadow: var(--swift-focus-ring);
-  }
-}
-
-.delete-cancel {
-  border: 1px solid var(--swift-primary);
-  background: transparent;
-  color: var(--swift-text);
-  font-weight: 600;
-}
-
-.delete-confirm {
-  border: 0;
-  background: var(--swift-danger);
-  color: #1c0505;
-  font-weight: 700;
-}
-
 .second-check {
   margin-left: -8px;
 }
@@ -446,6 +277,93 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
     outline: none;
     box-shadow: var(--swift-focus-ring), 0 0 18px rgba(46, 232, 138, 0.2);
   }
+}
+
+.recording-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.rec-cancel:hover {
+  border-color: rgba(255, 107, 114, 0.35);
+  color: var(--swift-danger);
+}
+
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--swift-danger);
+  animation: rec-pulse 1.2s infinite ease-in-out;
+
+  &.paused {
+    background: var(--swift-text-muted);
+    animation: none;
+  }
+}
+
+@keyframes rec-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.rec-timer {
+  min-width: 44px;
+  flex: 0 0 auto;
+  color: var(--swift-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-wave {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.rec-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 5px;
+  border-radius: 2px;
+  background: var(--swift-primary);
+  transform-origin: center;
+  animation: rec-bar-wave 0.9s ease-in-out infinite alternate;
+}
+
+.rec-wave.paused .rec-bar,
+.rec-wave.limit .rec-bar {
+  background: var(--swift-text-muted);
+  animation-play-state: paused;
+}
+
+@keyframes rec-bar-wave {
+  from { transform: scaleY(0.35); }
+  to { transform: scaleY(1.15); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec-bar { animation: none; }
+}
+
+.rec-send {
+  flex: 0 0 auto;
+  margin-left: 18px;
+}
+
+.recording-bar button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .emojis-panel {

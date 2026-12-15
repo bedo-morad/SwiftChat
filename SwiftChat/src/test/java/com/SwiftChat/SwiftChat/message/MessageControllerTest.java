@@ -114,7 +114,7 @@ class MessageControllerTest {
     @Test
     @WithMockUser(username = "sender-1")
     void uploadMessageReturns201WithCreatedMessageId() throws Exception {
-        when(messageService.uploadMessageMedia(eq("chat-1"), any(), any(Authentication.class))).thenReturn(
+        when(messageService.uploadMessageMedia(eq("chat-1"), any(), eq(MessageType.IMAGE), any(Authentication.class))).thenReturn(
                 MessageResponse.builder().id(43L).type(MessageType.IMAGE).build());
 
         mockMvc.perform(multipart("/api/v1/messages/upload-media").with(user("sender-1"))

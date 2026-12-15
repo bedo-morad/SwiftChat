@@ -53,6 +53,7 @@ describe('Main', () => {
     deleteMessage: vi.fn(() => of(void 0)),
     saveMessage: vi.fn(() => of({ id: 77, content: 'hi', type: 'TEXT', senderId: 'current-user', recipientId: 'other', state: 'SENT' })),
     uploadMessage: vi.fn(() => of({ id: 78, type: 'IMAGE', senderId: 'current-user', recipientId: 'other', state: 'SENT' })),
+    getMessageMedia: vi.fn(() => of(new Blob(['voice'], {type: 'audio/webm'}))),
   };
   const userService = {
     getAllUsersExceptSelf: () => of([CONTACT]),
