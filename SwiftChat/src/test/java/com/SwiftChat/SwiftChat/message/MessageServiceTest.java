@@ -10,6 +10,9 @@ import com.SwiftChat.SwiftChat.user.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -19,11 +22,14 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -259,5 +265,163 @@ class MessageServiceTest {
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
                         .isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    private Message deletableMessage(Long id, MessageType type, String mediaFilePath) {
+        Message message = new Message();
+        message.setId(id);
+        message.setChat(chat);
+        message.setSenderId("sender-1");
+        message.setRecipientId("recipient-1");
+        message.setType(type);
+        message.setState(MessageState.SEEN);
+        message.setContent("hello");
+        message.setMediaFilePath(mediaFilePath);
+        return message;
+    }
+
+    private void stubMapperWithId() {
+        when(messageMapper.toMessageResponse(any(Message.class))).thenAnswer(invocation -> {
+            Message message = invocation.getArgument(0);
+            return MessageResponse.builder().id(message.getId()).type(message.getType()).build();
+        });
+    }
+
+    @Test
+    void saveMessageReturnsCreatedMessageWithId() {
+        stubMapperWithId();
+        MessageRequest request = MessageRequest.builder()
+                .chatId("chat-1").senderId("sender-1").recipientId("recipient-1")
+                .content("hello").messageType(MessageType.TEXT).build();
+
+        MessageResponse response = messageService.saveMessage(request);
+
+        assertThat(response.getId()).isEqualTo(42L);
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq("recipient-1"), captor.capture());
+        assertThat(captor.getValue().getType()).isEqualTo(NotificationType.MESSAGE);
+        assertThat(captor.getValue().getMessageId()).isEqualTo(42L);
+    }
+
+    @Test
+    void saveMessageDefersNotificationUntilAfterCommit() {
+        stubMapperWithId();
+        MessageRequest request = MessageRequest.builder()
+                .chatId("chat-1").senderId("sender-1").recipientId("recipient-1")
+                .content("hello").messageType(MessageType.TEXT).build();
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            messageService.saveMessage(request);
+
+            var synchronizations = TransactionSynchronizationManager.getSynchronizations();
+            assertThat(synchronizations).hasSize(1);
+            verify(notificationService, never()).sendNotification(anyString(), any());
+
+            synchronizations.forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq("recipient-1"), captor.capture());
+        assertThat(captor.getValue().getType()).isEqualTo(NotificationType.MESSAGE);
+        assertThat(captor.getValue().getMessageId()).isEqualTo(42L);
+    }
+
+    @Test
+    void uploadMessageMediaReturnsCreatedMessageWithId() {
+        stubMapperWithId();
+        when(fileService.saveFile(any(), eq("sender-1"))).thenReturn("/tmp/image.jpg");
+
+        MessageResponse response = messageService.uploadMessageMedia("chat-1",
+                new MockMultipartFile("file", "image.jpg", "image/jpeg", new byte[]{1}),
+                MessageType.IMAGE, senderAuth);
+
+        assertThat(response.getId()).isEqualTo(42L);
+    }
+
+    @Test
+    void senderDeletesOwnTextMessageAndBothSidesAreNotified() {
+        Message message = deletableMessage(7L, MessageType.TEXT, null);
+        when(messageRepository.findById(7L)).thenReturn(Optional.of(message));
+
+        messageService.deleteMessage(7L, senderAuth);
+
+        verify(messageRepository).delete(message);
+        verify(fileService, never()).deleteFile(anyString());
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq("recipient-1"), captor.capture());
+        verify(notificationService).sendNotification(eq("sender-1"), captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(notification -> {
+            assertThat(notification.getType()).isEqualTo(NotificationType.DELETED);
+            assertThat(notification.getMessageId()).isEqualTo(7L);
+            assertThat(notification.getChatId()).isEqualTo("chat-1");
+            assertThat(notification.getSenderId()).isEqualTo("sender-1");
+            assertThat(notification.getRecipientId()).isEqualTo("recipient-1");
+        });
+    }
+
+    private static Stream<Arguments> ownMediaDeletableMessages() {
+        return Stream.of(
+                Arguments.of(8L, MessageType.IMAGE, "/tmp/image.jpg"),
+                Arguments.of(9L, MessageType.AUDIO, "/tmp/voice.webm"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("ownMediaDeletableMessages")
+    void senderDeletesOwnMediaMessageAndFileIsDeleted(Long messageId, MessageType type, String mediaFilePath) {
+        Message message = deletableMessage(messageId, type, mediaFilePath);
+        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
+
+        messageService.deleteMessage(messageId, senderAuth);
+
+        verify(messageRepository).delete(message);
+        verify(fileService).deleteFile(mediaFilePath);
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq("recipient-1"), captor.capture());
+        verify(notificationService).sendNotification(eq("sender-1"), captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(notification -> {
+            assertThat(notification.getType()).isEqualTo(NotificationType.DELETED);
+            assertThat(notification.getMessageId()).isEqualTo(messageId);
+            assertThat(notification.getChatId()).isEqualTo("chat-1");
+            assertThat(notification.getSenderId()).isEqualTo("sender-1");
+            assertThat(notification.getRecipientId()).isEqualTo("recipient-1");
+        });
+    }
+
+    @Test
+    void nonSenderDeleteGets404AndNothingIsDeletedOrNotified() {
+        Message message = deletableMessage(11L, MessageType.TEXT, null);
+        when(messageRepository.findById(11L)).thenReturn(Optional.of(message));
+
+        assertThatThrownBy(() -> messageService.deleteMessage(11L, authFor("recipient-1")))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(messageRepository, never()).delete(any(Message.class));
+        verify(notificationService, never()).sendNotification(anyString(), any());
+    }
+
+    @Test
+    void unknownMessageDeleteGets404() {
+        when(messageRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> messageService.deleteMessage(99L, senderAuth))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(messageRepository, never()).delete(any(Message.class));
+        verify(notificationService, never()).sendNotification(anyString(), any());
+    }
+
+    @Test
+    void secondDeleteGets404() {
+        Message message = deletableMessage(12L, MessageType.TEXT, null);
+        when(messageRepository.findById(12L)).thenReturn(Optional.of(message), Optional.empty());
+
+        messageService.deleteMessage(12L, senderAuth);
+
+        assertThatThrownBy(() -> messageService.deleteMessage(12L, senderAuth))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     }
 }

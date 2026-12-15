@@ -11,6 +11,46 @@
     }
   ],
   "paths": {
+    "/api/v1/chats/{chatId}/favorite": {
+      "put": {
+        "tags": [
+          "Chat"
+        ],
+        "operationId": "setFavorite",
+        "parameters": [
+          {
+            "name": "chatId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatFavoriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatFavoriteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/messages": {
       "post": {
         "tags": [
@@ -29,7 +69,14 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -76,9 +123,12 @@
             "required": false,
             "schema": {
               "type": "string",
+              "default": "IMAGE",
               "enum": [
+                "TEXT",
                 "IMAGE",
-                "AUDIO"
+                "AUDIO",
+                "VIDEO"
               ]
             }
           }
@@ -103,36 +153,11 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
-          }
-        }
-      }
-    },
-    "/api/v1/messages/{messageId}/media": {
-      "get": {
-        "tags": [
-          "Message"
-        ],
-        "operationId": "getMessageMedia",
-        "parameters": [
-          {
-            "name": "messageId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
+            "description": "Created",
             "content": {
-              "application/octet-stream": {
+              "application/json": {
                 "schema": {
-                  "type": "string",
-                  "format": "binary"
+                  "$ref": "#/components/schemas/MessageResponse"
                 }
               }
             }
@@ -199,7 +224,7 @@
         }
       }
     },
-    "/api/v1/users ": {
+    "/api/v1/users": {
       "get": {
         "tags": [
           "User"
@@ -215,6 +240,38 @@
                   "items": {
                     "$ref": "#/components/schemas/UserResponse"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/messages/{messageId}/media": {
+      "get": {
+        "tags": [
+          "Message"
+        ],
+        "operationId": "getMessageMedia",
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -255,50 +312,26 @@
         }
       }
     },
-    "/api/v1/chats/{chatId}/favorite": {
-      "put": {
+    "/api/v1/messages/{messageId}": {
+      "delete": {
         "tags": [
-          "Chat"
+          "Message"
         ],
-        "operationId": "setChatFavorite",
+        "operationId": "deleteMessage",
         "parameters": [
           {
-            "name": "chatId",
+            "name": "messageId",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "format": "int64"
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "favorite": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "favorite"
-                ]
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChatFavoriteResponse"
-                }
-              }
-            }
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -306,6 +339,26 @@
   },
   "components": {
     "schemas": {
+      "ChatFavoriteRequest": {
+        "type": "object",
+        "properties": {
+          "favorite": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChatFavoriteResponse": {
+        "type": "object",
+        "properties": {
+          "favoritedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "MessageRequest": {
         "type": "object",
         "properties": {
@@ -329,38 +382,6 @@
           },
           "chatId": {
             "type": "string"
-          }
-        }
-      },
-      "StringResponse": {
-        "type": "object",
-        "properties": {
-          "response": {
-            "type": "string"
-          }
-        }
-      },
-      "UserResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "firstName": {
-            "type": "string"
-          },
-          "lastName": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string"
-          },
-          "lastSeen": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "online": {
-            "type": "boolean"
           }
         }
       },
@@ -406,6 +427,38 @@
           }
         }
       },
+      "StringResponse": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "type": "string"
+          }
+        }
+      },
+      "UserResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "online": {
+            "type": "boolean"
+          }
+        }
+      },
       "ChatResponse": {
         "type": "object",
         "properties": {
@@ -429,30 +482,18 @@
           "recipientId": {
             "type": "string"
           },
-          "Id": {
+          "favoritedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
             "type": "string"
           },
           "recipientOnline": {
             "type": "boolean"
-          },
-          "favoritedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          }
-        }
-      },
-      "ChatFavoriteResponse": {
-        "type": "object",
-        "properties": {
-          "favoritedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
           }
         }
       }

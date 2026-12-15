@@ -7,16 +7,17 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
+import { MessageResponse } from '../../models/message-response';
 
 export interface UploadMessage$Params {
   chatId: string;
-  messageType?: 'IMAGE' | 'AUDIO';
+  messageType?: 'TEXT' | 'IMAGE' | 'AUDIO' | 'VIDEO';
       body?: {
 'file': Blob;
 }
 }
 
-export function uploadMessage(http: HttpClient, rootUrl: string, params: UploadMessage$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function uploadMessage(http: HttpClient, rootUrl: string, params: UploadMessage$Params, context?: HttpContext): Observable<StrictHttpResponse<MessageResponse>> {
   const rb = new RequestBuilder(rootUrl, uploadMessage.PATH, 'post');
   if (params) {
     rb.query('chatId', params.chatId, {});
@@ -25,11 +26,11 @@ export function uploadMessage(http: HttpClient, rootUrl: string, params: UploadM
   }
 
   return http.request(
-    rb.build({ responseType: 'text', accept: '*/*', context })
+    rb.build({ responseType: 'json', accept: 'application/json', context })
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return (r as HttpResponse<any>).clone({ body: undefined }) as StrictHttpResponse<void>;
+      return r as StrictHttpResponse<MessageResponse>;
     })
   );
 }

@@ -90,7 +90,7 @@ export class ChatList {
     }).subscribe({
       next: (res) => {
         const chat : ChatResponse = {
-          Id: res.response,
+          id: res.response,
           name: contact.firstName + ' ' + contact.lastName,
           recipientOnline: contact.online,
           lastMessageTime: contact.lastSeen,

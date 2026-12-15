@@ -1,9 +1,13 @@
 package com.SwiftChat.SwiftChat.message;
 
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -20,21 +24,34 @@ public class MessageController {
     private final MessageService messageService;
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public void saveMessage(@RequestBody MessageRequest message) {
-        messageService.saveMessage(message);
+    @ApiResponse(responseCode = "201", description = "Created",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = MessageResponse.class)))
+    public ResponseEntity<MessageResponse> saveMessage(@RequestBody MessageRequest message) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(messageService.saveMessage(message));
     }
 
     @PostMapping(value = "/upload-media",consumes = "multipart/form-data")
-    @ResponseStatus(HttpStatus.CREATED)
-    public void uploadMessage(
+    @ApiResponse(responseCode = "201", description = "Created",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = MessageResponse.class)))
+    public ResponseEntity<MessageResponse> uploadMessage(
             @RequestParam("chatId") String chatId,
             @RequestParam(value = "messageType", required = false, defaultValue = "IMAGE") MessageType messageType,
             @Parameter()
             @RequestParam("file") MultipartFile file,
             Authentication authentication
     ) {
-        messageService.uploadMessageMedia(chatId, file, messageType, authentication);
+        return ResponseEntity.status(HttpStatus.CREATED).body(messageService.uploadMessageMedia(chatId, file, messageType, authentication));
+    }
+
+    @DeleteMapping("/{messageId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteMessage(
+            @PathVariable("messageId") Long messageId,
+            Authentication authentication
+    ) {
+        messageService.deleteMessage(messageId, authentication);
     }
 
     @PatchMapping
@@ -53,7 +70,10 @@ public class MessageController {
         return ResponseEntity.ok(messageService.findChatMessages(chatId));
     }
 
-    @GetMapping("/{messageId}/media")
+    @GetMapping(value = "/{messageId}/media", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @ApiResponse(responseCode = "200", description = "OK",
+            content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE,
+                    schema = @Schema(type = "string", format = "binary")))
     public ResponseEntity<byte[]> getMessageMedia(
             @PathVariable("messageId") Long messageId,
             Authentication authentication

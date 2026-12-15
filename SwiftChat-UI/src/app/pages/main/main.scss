@@ -157,6 +157,7 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
 }
 
 .message-bubble {
+  position: relative;
   max-width: min(68%, 680px);
   padding: 10px 12px 7px;
   border: 1px solid var(--swift-border);

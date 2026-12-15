@@ -16,14 +16,41 @@ import { createChat } from '../fn/chat/create-chat';
 import { CreateChat$Params } from '../fn/chat/create-chat';
 import { getChatsByRecipientId } from '../fn/chat/get-chats-by-recipient-id';
 import { GetChatsByRecipientId$Params } from '../fn/chat/get-chats-by-recipient-id';
-import { setChatFavorite } from '../fn/chat/set-chat-favorite';
-import { SetChatFavorite$Params } from '../fn/chat/set-chat-favorite';
+import { setFavorite } from '../fn/chat/set-favorite';
+import { SetFavorite$Params } from '../fn/chat/set-favorite';
 import { StringResponse } from '../models/string-response';
 
 @Injectable({ providedIn: 'root' })
 export class ChatService extends BaseService {
   constructor(config: ApiConfiguration, http: HttpClient) {
     super(config, http);
+  }
+
+  /** Path part for operation `setFavorite()` */
+  static readonly SetFavoritePath = '/api/v1/chats/{chatId}/favorite';
+
+  /**
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `setFavorite()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setFavorite$Response(params: SetFavorite$Params, context?: HttpContext): Observable<StrictHttpResponse<ChatFavoriteResponse>> {
+    const obs = setFavorite(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `setFavorite$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setFavorite(params: SetFavorite$Params, context?: HttpContext): Observable<ChatFavoriteResponse> {
+    const resp = this.setFavorite$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<ChatFavoriteResponse>): ChatFavoriteResponse => r.body)
+    );
   }
 
   /** Path part for operation `getChatsByRecipientId()` */
@@ -77,33 +104,6 @@ export class ChatService extends BaseService {
     const resp = this.createChat$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<StringResponse>): StringResponse => r.body)
-    );
-  }
-
-  /** Path part for operation `setChatFavorite()` */
-  static readonly SetChatFavoritePath = '/api/v1/chats/{chatId}/favorite';
-
-  /**
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `setChatFavorite()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  setChatFavorite$Response(params: SetChatFavorite$Params, context?: HttpContext): Observable<StrictHttpResponse<ChatFavoriteResponse>> {
-    const obs = setChatFavorite(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `setChatFavorite$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  setChatFavorite(params: SetChatFavorite$Params, context?: HttpContext): Observable<ChatFavoriteResponse> {
-    const resp = this.setChatFavorite$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<ChatFavoriteResponse>): ChatFavoriteResponse => r.body)
     );
   }
 

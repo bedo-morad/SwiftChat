@@ -1,11 +1,11 @@
 export interface Notification {
   chatId?: string;
+  messageId?: number;
   content?: string;
   senderId?: string;
   recipientId?: string;
   messageType?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'AUDIO';
-  type?: 'SEEN' | 'MESSAGE' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'TYPING';
+  type?: 'SEEN' | 'MESSAGE' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'TYPING' | 'DELETED';
   chatName?: string;
   media?: string
-  messageId?: number;
 }

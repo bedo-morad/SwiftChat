@@ -10,7 +10,7 @@ import { KeycloakService } from '../../utils/keycloak/keycloak-service';
 
 function chat(overrides: Partial<ChatResponse>): ChatResponse {
   return {
-    Id: 'chat-id',
+    id: 'chat-id',
     name: 'Conversation',
     lastMessage: 'Hello',
     lastMessageTime: new Date('2026-01-01T10:00:00Z').toString(),
@@ -18,9 +18,9 @@ function chat(overrides: Partial<ChatResponse>): ChatResponse {
   };
 }
 
-const UNREAD_ONE = chat({ Id: 'chat-1', name: 'Ada Lovelace', unreadCount: 2 });
-const READ_ONE = chat({ Id: 'chat-2', name: 'Grace Hopper', unreadCount: 0 });
-const UNREAD_TWO = chat({ Id: 'chat-3', name: 'Alan Turing', unreadCount: 1 });
+const UNREAD_ONE = chat({ id: 'chat-1', name: 'Ada Lovelace', unreadCount: 2 });
+const READ_ONE = chat({ id: 'chat-2', name: 'Grace Hopper', unreadCount: 0 });
+const UNREAD_TWO = chat({ id: 'chat-3', name: 'Alan Turing', unreadCount: 1 });
 const CONTACT: UserResponse = {
   id: 'user-3',
   firstName: 'Katherine',
@@ -108,8 +108,8 @@ describe('ChatList', () => {
   });
 
   it('filters favorited conversations in the All order', () => {
-    const favorite = chat({ Id: 'chat-6', name: 'Marie Curie', favoritedAt: '2026-01-01T10:00:00Z' });
-    setChats([UNREAD_ONE, favorite, READ_ONE, { ...favorite, Id: 'chat-7', name: 'Lise Meitner' }]);
+    const favorite = chat({ id: 'chat-6', name: 'Marie Curie', favoritedAt: '2026-01-01T10:00:00Z' });
+    setChats([UNREAD_ONE, favorite, READ_ONE, { ...favorite, id: 'chat-7', name: 'Lise Meitner' }]);
 
     click(filterChip('Favorites'));
 
@@ -147,7 +147,7 @@ describe('ChatList', () => {
   });
 
   it('renders an empty preview for a chat with no last message', () => {
-    setChats([chat({ Id: 'chat-new', name: 'New Person', lastMessage: undefined })]);
+    setChats([chat({ id: 'chat-new', name: 'New Person', lastMessage: undefined })]);
 
     expect(renderedNames()).toEqual(['New Person']);
     const preview = normalize(root.querySelector<HTMLElement>('.conversation-rows .row-preview')?.textContent);
@@ -158,7 +158,7 @@ describe('ChatList', () => {
   it('shows the number of unread conversations on the Unread chip', () => {
     setChats([
       UNREAD_ONE,
-      chat({ Id: 'chat-4', name: 'Katherine Johnson', unreadCount: 5 }),
+      chat({ id: 'chat-4', name: 'Katherine Johnson', unreadCount: 5 }),
       READ_ONE,
     ]);
 
@@ -169,7 +169,7 @@ describe('ChatList', () => {
   });
 
   it('excludes a conversation with an undefined unread count from Unread', () => {
-    const noUnreadCount = chat({ Id: 'chat-5', name: 'Margaret Hamilton' });
+    const noUnreadCount = chat({ id: 'chat-5', name: 'Margaret Hamilton' });
     setChats([noUnreadCount, UNREAD_ONE]);
 
     click(filterChip('Unread'));
@@ -233,7 +233,7 @@ describe('ChatList', () => {
 
     // Simulate the parent clearing the unread count for the selected conversation.
     fixture.componentRef.setInput('chats', [{ ...UNREAD_ONE, unreadCount: 0 }, UNREAD_TWO]);
-    fixture.componentRef.setInput('selectedChatId', UNREAD_ONE.Id);
+    fixture.componentRef.setInput('selectedChatId', UNREAD_ONE.id);
     fixture.detectChanges();
 
     expect(renderedNames()).toEqual(['Alan Turing']);
@@ -281,6 +281,22 @@ describe('ChatList', () => {
     expect(filterChip('All').classList.contains('is-active')).toBe(true);
     expect(filterChip('Unread').getAttribute('aria-pressed')).toBe('false');
     expect(filterChip('Unread').classList.contains('is-active')).toBe(false);
-    expect(selected.map(chat => chat.Id)).toEqual(['created-chat']);
+    expect(selected.map(chat => chat.id)).toEqual(['created-chat']);
+  });
+
+  it('opens a chat sent in the backend wire shape (lowercase id)', () => {
+    // Field names exactly as Jackson serializes ChatResponse for GET /api/v1/chats.
+    const wireChat = JSON.parse(
+      '{"id":"wire-chat","name":"Wire Chat","unreadCount":1,"senderId":"current-user","recipientId":"other-user","recipientOnline":false}'
+    ) as ChatResponse;
+    const selected: ChatResponse[] = [];
+    fixture.componentInstance.chatSelected.subscribe(chat => selected.push(chat));
+
+    setChats([wireChat]);
+    expect(renderedNames()).toEqual(['Wire Chat']);
+
+    click(root.querySelector<HTMLButtonElement>('.conversation-row')!);
+
+    expect(selected.map(chat => chat.id)).toEqual(['wire-chat']);
   });
 });

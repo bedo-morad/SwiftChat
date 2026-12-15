@@ -35,7 +35,7 @@ const RECORDING_TICK_MS = 250;
     VoiceBubble
   ],
   templateUrl: './main.html',
-  styleUrl: './main.scss',
+  styleUrls: ['./main.scss', './message-actions.scss'],
 })
 export class Main implements OnInit, OnDestroy, AfterViewChecked {
 
@@ -45,6 +45,9 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   typingChats = signal<Set<string>>(new Set<string>());
   showEmojis = signal(false);
   favoritePending = signal(false);
+  openMenuMessageId = signal<number | null>(null);
+  menuAbove = signal(false);
+  deleteCandidate = signal<MessageResponse | null>(null);
   recordingState = signal<'idle' | 'recording' | 'paused' | 'limit'>('idle');
   recordingElapsedMs = signal(0);
   readonly recordingBars: number[] = Array.from({length: 36}, (_, i) => 8 + ((i * 5 + 3) % 13));
@@ -64,6 +67,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   messageContent = ''
   socketClient: any = null;
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
+  @ViewChild('deleteCancelButton') deleteCancelButton?: ElementRef<HTMLButtonElement>;
   private notificationSubscription: any;
   private typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastTypingSentAt = 0;
@@ -119,49 +123,49 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     this.cancelRecording();
     this.revokeLocalAudioUrls();
     this.lastTypingSentAt = 0;
-    const knownChat = this.chats().find(chat => chat.Id === chatResponse.Id);
+    const knownChat = this.chats().find(chat => chat.id === chatResponse.id);
     const selectedChat = knownChat
       ? {...chatResponse, favoritedAt: knownChat.favoritedAt ?? chatResponse.favoritedAt}
       : chatResponse;
     this.selectedChat.set(selectedChat);
-    this.chats.update(chats => chats.some(chat => chat.Id === selectedChat.Id)
-      ? chats.map(chat => chat.Id === selectedChat.Id ? {...chat, unreadCount: 0} : chat)
+    this.chats.update(chats => chats.some(chat => chat.id === selectedChat.id)
+      ? chats.map(chat => chat.id === selectedChat.id ? {...chat, unreadCount: 0} : chat)
       : [{...selectedChat, unreadCount: 0}, ...chats]
     );
-    this.getAllChatMessages(selectedChat.Id as string);
+    this.getAllChatMessages(selectedChat.id as string);
     this.setMessagesToSeen()
     this.selectedChat.update(chat => ({...chat, unreadCount: 0}));
   }
 
   protected toggleFavorite(): void {
     const chat = this.selectedChat();
-    const chatId = chat.Id;
+    const chatId = chat.id;
     if (!chatId || this.favoritePending()) {
       return;
     }
     const wasFavorite = !!chat.favoritedAt;
-    const optimisticValue = wasFavorite ? null : new Date().toISOString();
+    const optimisticValue = wasFavorite ? undefined : new Date().toISOString();
     this.favoritePending.set(true);
     this.applyFavorite(chatId, optimisticValue);
-    this.chatService.setChatFavorite({
+    this.chatService.setFavorite({
       chatId,
       body: {favorite: !wasFavorite}
     }).subscribe({
       next: (res) => {
-        this.applyFavorite(chatId, res.favoritedAt ?? null);
+        this.applyFavorite(chatId, res.favoritedAt ?? undefined);
         this.favoritePending.set(false);
       },
       error: () => {
-        this.applyFavorite(chatId, chat.favoritedAt ?? null);
+        this.applyFavorite(chatId, chat.favoritedAt ?? undefined);
         this.toast.error('Could not update favorite. Try again.');
         this.favoritePending.set(false);
       }
     });
   }
 
-  private applyFavorite(chatId: string, favoritedAt: string | null): void {
-    this.selectedChat.update(chat => chat.Id === chatId ? {...chat, favoritedAt} : chat);
-    this.chats.update(chats => chats.map(chat => chat.Id === chatId ? {...chat, favoritedAt} : chat));
+  private applyFavorite(chatId: string, favoritedAt: string | undefined): void {
+    this.selectedChat.update(chat => chat.id === chatId ? {...chat, favoritedAt} : chat);
+    this.chats.update(chats => chats.map(chat => chat.id === chatId ? {...chat, favoritedAt} : chat));
   }
 
   private getAllChatMessages(chatId: string) {
@@ -176,7 +180,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
 
   private setMessagesToSeen() {
     this.messageService.setMessagesToSeen({
-      'chatId': this.selectedChat().Id as string
+      'chatId': this.selectedChat().id as string
     }).subscribe({
       next: () => {
       }
@@ -185,6 +189,97 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
 
   isSelfMessage(message: MessageResponse): boolean {
     return message.senderId === this.keycloakService.userId;
+  }
+
+  isMenuFor(message: MessageResponse): boolean {
+    return message.id != null && this.openMenuMessageId() === message.id;
+  }
+
+  protected toggleMessageMenu(message: MessageResponse, event: MouseEvent): void {
+    event.stopPropagation();
+    if (message.id == null) {
+      return;
+    }
+    if (this.isMenuFor(message)) {
+      this.closeMessageMenu();
+      return;
+    }
+    this.menuAbove.set(this.shouldOpenMenuAbove(event));
+    this.openMenuMessageId.set(message.id);
+  }
+
+  protected closeMessageMenu(): void {
+    this.openMenuMessageId.set(null);
+  }
+
+  protected onEscape(): void {
+    if (this.deleteCandidate()) {
+      this.cancelDelete();
+    } else {
+      this.closeMessageMenu();
+    }
+  }
+
+  protected openDeleteConfirm(message: MessageResponse): void {
+    this.closeMessageMenu();
+    this.deleteCandidate.set(message);
+    setTimeout(() => this.deleteCancelButton?.nativeElement.focus(), 0);
+  }
+
+  protected cancelDelete(): void {
+    this.deleteCandidate.set(null);
+  }
+
+  protected confirmDelete(): void {
+    const candidate = this.deleteCandidate();
+    const messageId = candidate?.id;
+    if (!candidate || messageId == null) {
+      return;
+    }
+    const chatId = this.selectedChat().id;
+    const index = this.chatMessages().findIndex(message => message.id === messageId);
+    const removed = index >= 0 ? this.chatMessages()[index] : null;
+    this.deleteCandidate.set(null);
+    if (removed) {
+      this.chatMessages.update(messages => messages.filter(message => message.id !== messageId));
+    }
+    this.messageService.deleteMessage({messageId}).subscribe({
+      next: () => {
+        if (this.selectedChat().id === chatId) {
+          this.getAllChats();
+        }
+      },
+      error: (error: any) => {
+        if (error?.status === 404) {
+          return;
+        }
+        if (removed && this.selectedChat().id === chatId) {
+          this.chatMessages.update(messages => {
+            if (messages.some(message => message.id === messageId)) {
+              return messages;
+            }
+            const restored = [...messages];
+            restored.splice(Math.min(index, restored.length), 0, removed);
+            return restored;
+          });
+        }
+        this.toast.error('Could not delete message. Try again.');
+      }
+    });
+  }
+
+  private shouldOpenMenuAbove(event: MouseEvent): boolean {
+    const bubble = (event.currentTarget as HTMLElement | null)?.closest('.message-bubble');
+    const viewport = this.scrollableDiv?.nativeElement;
+    if (!bubble || !viewport) {
+      return false;
+    }
+    const bubbleRect = bubble.getBoundingClientRect();
+    const viewportRect = viewport.getBoundingClientRect();
+    const menuHeight = 60;
+    const spaceBelow = viewportRect.bottom - bubbleRect.bottom;
+    const spaceAbove = bubbleRect.top - viewportRect.top;
+    return spaceBelow < menuHeight + 6 && spaceAbove > spaceBelow;
   }
 
   isTyping(chatId: string | undefined): boolean {
@@ -199,13 +294,14 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
         if (reader.result) {
           const mediaLines = reader.result.toString().split(',')[1];
           this.messageService.uploadMessage({
-            'chatId': this.selectedChat().Id as string,
+            'chatId': this.selectedChat().id as string,
             body: {
               file: file
             }
           }).subscribe({
-            next: () => {
+            next: (res) => {
               const message: MessageResponse = {
+                id: res?.id,
                 senderId: this.getSenderId(),
                 recipientId: this.getRecipientId(),
                 content: 'Attachment',
@@ -264,7 +360,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     this.accumulatedMs = 0;
     this.recordedBlob = null;
     this.sendOnStop = false;
-    this.capturedChatId = this.selectedChat().Id as string;
+    this.capturedChatId = this.selectedChat().id as string;
     this.mediaStream = stream;
     let recorder: MediaRecorder;
     try {
@@ -450,9 +546,10 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
       messageType: 'AUDIO',
       body: {file}
     }).subscribe({
-      next: () => {
-        if (this.selectedChat().Id === chatId) {
+      next: (res) => {
+        if (this.selectedChat().id === chatId) {
           const message: MessageResponse = {
+            id: res?.id,
             content: 'Voice message',
             type: 'AUDIO',
             state: 'SENT',
@@ -483,7 +580,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   protected onMessageInput(value: string) {
-    const chatId = this.selectedChat().Id;
+    const chatId = this.selectedChat().id;
     if (!chatId || !value.trim() || !this.socketClient?.connected) {
       return;
     }
@@ -514,20 +611,22 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     }
     if (this.messageContent) {
       const messageRequest: MessageRequest = {
-        chatId: this.selectedChat().Id,
+        chatId: this.selectedChat().id,
         senderId: this.getSenderId(),
         recipientId: this.getRecipientId(),
         content: this.messageContent,
         messageType: "TEXT"
       }
+      const sentContent = this.messageContent;
       this.messageService.saveMessage({
         body: messageRequest
       }).subscribe({
-        next: () => {
+        next: (res) => {
           const message: MessageResponse = {
+            id: res?.id,
             senderId: this.getSenderId(),
             recipientId: this.getRecipientId(),
-            content: this.messageContent,
+            content: sentContent,
             type: "TEXT",
             state: "SENT",
             createdAt: new Date().toString()
@@ -535,7 +634,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
           this.selectedChat.update((chat) => {
             return {...chat, lastMessage: this.messageContent, lastMessageTime: new Date().toString()};
           });
-          this.updateChatPreview(this.selectedChat().Id as string, this.messageContent, false);
+          this.updateChatPreview(this.selectedChat().id as string, this.messageContent, false);
           this.chatMessages.update((messages) => [...messages, message]);
           this.messageContent = '';
           this.showEmojis.set(false);
@@ -588,10 +687,14 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
       if (notification.chatId) this.markTyping(notification.chatId);
       return;
     }
+    if (notification.type === 'DELETED') {
+      this.handleDeletedNotification(notification);
+      return;
+    }
     if ((notification.type === 'MESSAGE' || notification.type === 'IMAGE' || notification.type === 'AUDIO') && notification.chatId) {
       this.clearTyping(notification.chatId);
     }
-    if (this.selectedChat() && this.selectedChat().Id === notification.chatId) {
+    if (this.selectedChat() && this.selectedChat().id === notification.chatId) {
       switch (notification.type) {
         case 'MESSAGE':
         case 'IMAGE':
@@ -618,14 +721,15 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
 
       }
     } else {
+      // DELETED is handled (and returns) above, so it can never reach this branch and create a phantom chat.
       if (notification.type !== 'SEEN') {
         const lastMessage = this.previewTextFor(notification);
-        const exists = this.chats().some(chat => chat.Id === notification.chatId);
+        const exists = this.chats().some(chat => chat.id === notification.chatId);
         if (exists) {
           this.updateChatPreview(notification.chatId as string, lastMessage, true);
         } else if (notification.type === 'MESSAGE' || notification.type === 'AUDIO') {
           const newChat: ChatResponse = {
-            Id: notification.chatId,
+            id: notification.chatId,
             senderId: notification.senderId,
             recipientId: notification.recipientId,
             lastMessage: this.previewTextFor(notification),
@@ -636,6 +740,26 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
           this.chats.update((chats) => [newChat, ...chats]);
         }
       }
+    }
+  }
+
+  private handleDeletedNotification(notification: Notification): void {
+    const messageId = notification.messageId;
+    if (this.openMenuMessageId() != null && this.openMenuMessageId() === messageId) {
+      this.closeMessageMenu();
+    }
+    if (this.deleteCandidate()?.id != null && this.deleteCandidate()?.id === messageId) {
+      this.cancelDelete();
+    }
+    if (this.selectedChat()?.id === notification.chatId && messageId != null) {
+      const existed = this.chatMessages().some(message => message.id === messageId);
+      if (!existed) {
+        return;
+      }
+      this.chatMessages.update(messages => messages.filter(message => message.id !== messageId));
+      this.getAllChats();
+    } else {
+      this.getAllChats();
     }
   }
 
@@ -672,7 +796,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
 
   private updateChatPreview(chatId: string, lastMessage: string | undefined, incrementUnread: boolean): void {
     this.chats.update(chats => chats.map(chat =>
-      chat.Id === chatId
+      chat.id === chatId
         ? {
           ...chat,
           lastMessage,
