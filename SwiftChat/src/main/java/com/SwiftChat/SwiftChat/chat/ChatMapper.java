@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 public class ChatMapper {
     public ChatResponse toChatResponse(Chat chat, String senderId, LocalDateTime favoritedAt) {
         return ChatResponse.builder()
-                .Id(chat.getId())
+                .id(chat.getId())
                 .name(chat.getChatName(senderId))
                 .unreadCount(chat.getUnreadMessagesCount(senderId))
                 .lastMessage(chat.getLastMessage())

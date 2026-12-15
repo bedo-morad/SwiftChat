@@ -10,6 +10,9 @@ import com.SwiftChat.SwiftChat.user.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -26,6 +29,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -358,26 +362,32 @@ class MessageServiceTest {
         });
     }
 
-    @Test
-    void senderDeletesOwnImageMessageAndFileIsDeleted() {
-        Message message = deletableMessage(8L, MessageType.IMAGE, "/tmp/image.jpg");
-        when(messageRepository.findById(8L)).thenReturn(Optional.of(message));
-
-        messageService.deleteMessage(8L, senderAuth);
-
-        verify(messageRepository).delete(message);
-        verify(fileService).deleteFile("/tmp/image.jpg");
+    private static Stream<Arguments> ownMediaDeletableMessages() {
+        return Stream.of(
+                Arguments.of(8L, MessageType.IMAGE, "/tmp/image.jpg"),
+                Arguments.of(9L, MessageType.AUDIO, "/tmp/voice.webm"));
     }
 
-    @Test
-    void senderDeletesOwnAudioMessageAndFileIsDeleted() {
-        Message message = deletableMessage(9L, MessageType.AUDIO, "/tmp/voice.webm");
-        when(messageRepository.findById(9L)).thenReturn(Optional.of(message));
+    @ParameterizedTest
+    @MethodSource("ownMediaDeletableMessages")
+    void senderDeletesOwnMediaMessageAndFileIsDeleted(Long messageId, MessageType type, String mediaFilePath) {
+        Message message = deletableMessage(messageId, type, mediaFilePath);
+        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
 
-        messageService.deleteMessage(9L, senderAuth);
+        messageService.deleteMessage(messageId, senderAuth);
 
         verify(messageRepository).delete(message);
-        verify(fileService).deleteFile("/tmp/voice.webm");
+        verify(fileService).deleteFile(mediaFilePath);
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq("recipient-1"), captor.capture());
+        verify(notificationService).sendNotification(eq("sender-1"), captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(notification -> {
+            assertThat(notification.getType()).isEqualTo(NotificationType.DELETED);
+            assertThat(notification.getMessageId()).isEqualTo(messageId);
+            assertThat(notification.getChatId()).isEqualTo("chat-1");
+            assertThat(notification.getSenderId()).isEqualTo("sender-1");
+            assertThat(notification.getRecipientId()).isEqualTo("recipient-1");
+        });
     }
 
     @Test

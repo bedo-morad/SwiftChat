@@ -283,4 +283,20 @@ describe('ChatList', () => {
     expect(filterChip('Unread').classList.contains('is-active')).toBe(false);
     expect(selected.map(chat => chat.id)).toEqual(['created-chat']);
   });
+
+  it('opens a chat sent in the backend wire shape (lowercase id)', () => {
+    // Field names exactly as Jackson serializes ChatResponse for GET /api/v1/chats.
+    const wireChat = JSON.parse(
+      '{"id":"wire-chat","name":"Wire Chat","unreadCount":1,"senderId":"current-user","recipientId":"other-user","recipientOnline":false}'
+    ) as ChatResponse;
+    const selected: ChatResponse[] = [];
+    fixture.componentInstance.chatSelected.subscribe(chat => selected.push(chat));
+
+    setChats([wireChat]);
+    expect(renderedNames()).toEqual(['Wire Chat']);
+
+    click(root.querySelector<HTMLButtonElement>('.conversation-row')!);
+
+    expect(selected.map(chat => chat.id)).toEqual(['wire-chat']);
+  });
 });

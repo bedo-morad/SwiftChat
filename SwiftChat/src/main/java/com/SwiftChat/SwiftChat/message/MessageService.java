@@ -51,14 +51,10 @@ public class MessageService {
         message.setState(MessageState.SENT);
 
         Message savedMessage = messageRepository.save(message);
-        Notification notification = Notification.builder()
-                .chatId(chat.getId())
-                .messageId(savedMessage.getId())
+        Notification notification = notificationBuilder(NotificationType.MESSAGE, chat.getId(), savedMessage.getId(),
+                        savedMessage.getSenderId(), savedMessage.getRecipientId())
                 .messageType(savedMessage.getType())
                 .content(savedMessage.getContent())
-                .senderId(savedMessage.getSenderId())
-                .recipientId(savedMessage.getRecipientId())
-                .type(NotificationType.MESSAGE)
                 .chatName(chat.getTargetChatName(savedMessage.getSenderId()))
                 .build();
         registerAfterCommit(() -> notificationService.sendNotification(savedMessage.getRecipientId(), notification));
@@ -79,11 +75,8 @@ public class MessageService {
                 .orElseThrow(() -> new EntityNotFoundException("Chat with id " + chatId + " not found"));
         final String recipientId = getRecipientId(chat, authentication);
         messageRepository.setMessagesToSeenByChat(chat.getId(), MessageState.SEEN, authentication.getName());
-        Notification notification = Notification.builder()
-                .chatId(chat.getId())
-                .senderId(getSenderId(chat, authentication))
-                .recipientId(recipientId)
-                .type(NotificationType.SEEN)
+        Notification notification = notificationBuilder(NotificationType.SEEN, chat.getId(), null,
+                        getSenderId(chat, authentication), recipientId)
                 .build();
         notificationService.sendNotification(recipientId, notification);
     }
@@ -120,13 +113,10 @@ public class MessageService {
         message.setState(MessageState.SENT);
         message.setMediaFilePath(filePath);
         final Message savedMessage = messageRepository.save(message);
-        Notification notification = Notification.builder()
-                .chatId(chat.getId())
-                .messageId(savedMessage.getId())
+        Notification notification = notificationBuilder(
+                        type == MessageType.AUDIO ? NotificationType.AUDIO : NotificationType.IMAGE,
+                        chat.getId(), savedMessage.getId(), senderId, recipientId)
                 .messageType(type)
-                .senderId(senderId)
-                .recipientId(recipientId)
-                .type(type == MessageType.AUDIO ? NotificationType.AUDIO : NotificationType.IMAGE)
                 .media(type == MessageType.AUDIO ? null : FileUtils.readFileFromLocation(filePath))
                 .build();
         registerAfterCommit(() -> notificationService.sendNotification(recipientId, notification));
@@ -148,12 +138,7 @@ public class MessageService {
         messageRepository.delete(message);
         log.info("Deleted message {} from chat {}", messageId, chatId);
 
-        Notification notification = Notification.builder()
-                .chatId(chatId)
-                .messageId(messageId)
-                .senderId(senderId)
-                .recipientId(recipientId)
-                .type(NotificationType.DELETED)
+        Notification notification = notificationBuilder(NotificationType.DELETED, chatId, messageId, senderId, recipientId)
                 .build();
         Runnable afterDelete = () -> {
             if (mediaFilePath != null && !mediaFilePath.isBlank()) {
@@ -163,6 +148,16 @@ public class MessageService {
             notificationService.sendNotification(senderId, notification);
         };
         registerAfterCommit(afterDelete);
+    }
+
+    private Notification.NotificationBuilder notificationBuilder(NotificationType type, String chatId, Long messageId,
+                                                                 String senderId, String recipientId) {
+        return Notification.builder()
+                .chatId(chatId)
+                .messageId(messageId)
+                .senderId(senderId)
+                .recipientId(recipientId)
+                .type(type);
     }
 
     private void registerAfterCommit(Runnable action) {
