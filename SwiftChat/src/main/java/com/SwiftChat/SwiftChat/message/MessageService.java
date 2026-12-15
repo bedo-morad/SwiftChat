@@ -9,15 +9,21 @@ import com.SwiftChat.SwiftChat.notification.NotificationService;
 import com.SwiftChat.SwiftChat.notification.NotificationType;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class MessageService {
 
     private final MessageRepository messageRepository;
@@ -26,7 +32,8 @@ public class MessageService {
     private final FileService fileService;
     private final NotificationService notificationService;
 
-    public void saveMessage(MessageRequest messageRequest) {
+    @Transactional
+    public MessageResponse saveMessage(MessageRequest messageRequest) {
         Chat chat = chatRepository.findById(messageRequest.getChatId())
                 .orElseThrow(() -> new EntityNotFoundException("Chat with id " + messageRequest.getChatId() + " not found"));
         Message message = new Message();
@@ -37,17 +44,20 @@ public class MessageService {
         message.setType(messageRequest.getMessageType());
         message.setState(MessageState.SENT);
 
-        messageRepository.save(message);
+        Message savedMessage = messageRepository.save(message);
         Notification notification = Notification.builder()
                 .chatId(chat.getId())
-                .messageType(message.getType())
-                .content(message.getContent())
-                .senderId(message.getSenderId())
-                .recipientId(message.getRecipientId())
+                .messageId(savedMessage.getId())
+                .messageType(savedMessage.getType())
+                .content(savedMessage.getContent())
+                .senderId(savedMessage.getSenderId())
+                .recipientId(savedMessage.getRecipientId())
                 .type(NotificationType.MESSAGE)
-                .chatName(chat.getTargetChatName(message.getSenderId()))
+                .chatName(chat.getTargetChatName(savedMessage.getSenderId()))
                 .build();
-        notificationService.sendNotification(message.getRecipientId(), notification);
+        notificationService.sendNotification(savedMessage.getRecipientId(), notification);
+        log.info("Saved message {} in chat {}", savedMessage.getId(), chat.getId());
+        return messageMapper.toMessageResponse(savedMessage);
     }
 
     public List<MessageResponse> findChatMessages(String chatId) {
@@ -72,7 +82,8 @@ public class MessageService {
         notificationService.sendNotification(recipientId, notification);
     }
 
-    public void uploadMessageMedia(String chatId, MultipartFile file, Authentication authentication) {
+    @Transactional
+    public MessageResponse uploadMessageMedia(String chatId, MultipartFile file, Authentication authentication) {
         Chat chat = chatRepository.findById(chatId)
                 .orElseThrow(() -> new EntityNotFoundException("Chat with id " + chatId + " not found"));
         final String senderId = getSenderId(chat, authentication);
@@ -87,9 +98,10 @@ public class MessageService {
         message.setType(MessageType.IMAGE);
         message.setState(MessageState.SENT);
         message.setMediaFilePath(filePath);
-        messageRepository.save(message);
+        Message savedMessage = messageRepository.save(message);
         Notification notification = Notification.builder()
                 .chatId(chat.getId())
+                .messageId(savedMessage.getId())
                 .messageType(MessageType.IMAGE)
                 .senderId(senderId)
                 .recipientId(recipientId)
@@ -97,6 +109,49 @@ public class MessageService {
                 .media(FileUtils.readFileFromLocation(filePath))
                 .build();
         notificationService.sendNotification(recipientId, notification);
+        log.info("Uploaded image message {} in chat {}", savedMessage.getId(), chat.getId());
+        return messageMapper.toMessageResponse(savedMessage);
+    }
+
+    @Transactional
+    public void deleteMessage(Long messageId, Authentication authentication) {
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found"));
+        if (!message.getSenderId().equals(authentication.getName())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found");
+        }
+        final String chatId = message.getChat() != null ? message.getChat().getId() : null;
+        final String senderId = message.getSenderId();
+        final String recipientId = message.getRecipientId();
+        final MessageType type = message.getType();
+        final String mediaFilePath = message.getMediaFilePath();
+        messageRepository.delete(message);
+        log.info("Deleted message {} from chat {}", messageId, chatId);
+
+        Notification notification = Notification.builder()
+                .chatId(chatId)
+                .messageId(messageId)
+                .senderId(senderId)
+                .recipientId(recipientId)
+                .type(NotificationType.DELETED)
+                .build();
+        Runnable afterDelete = () -> {
+            if (type == MessageType.IMAGE && mediaFilePath != null && !mediaFilePath.isBlank()) {
+                fileService.deleteFile(mediaFilePath);
+            }
+            notificationService.sendNotification(recipientId, notification);
+            notificationService.sendNotification(senderId, notification);
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    afterDelete.run();
+                }
+            });
+        } else {
+            afterDelete.run();
+        }
     }
 
     private String getSenderId(Chat chat, Authentication authentication) {

@@ -1,4 +1,4 @@
-<main class="app-shell">
+<main class="app-shell" (keydown.escape)="onEscape()">
   <section class="workspace" aria-label="SwiftChat messaging workspace">
     <nav class="utility-rail" aria-label="Account navigation">
       <div class="brand-mark" title="SwiftChat" aria-label="SwiftChat">S</div>
@@ -15,12 +15,12 @@
     </nav>
 
     <aside class="list-panel">
-      <app-chat-list [chats]="chats()" [selectedChatId]="selectedChat().Id"
+      <app-chat-list [chats]="chats()" [selectedChatId]="selectedChat().id"
                      [typingChats]="typingChats()"
                      (chatSelected)="chatSelected($event)"></app-chat-list>
     </aside>
 
-    @if (selectedChat().Id) {
+    @if (selectedChat().id) {
       <section class="chat-panel" aria-label="Active conversation">
         <header class="chat-header">
           <span class="avatar"><img src="user.png" alt=""></span>
@@ -45,10 +45,10 @@
           </button>
         </header>
 
-        <div #scrollableDiv class="message-stream" aria-live="polite">
-          @for (message of chatMessages(); track $index) {
-            <article class="message-row" [class.self-message]="isSelfMessage(message)">
-              <div class="message-bubble">
+        <div #scrollableDiv class="message-stream" aria-live="polite" (click)="closeMessageMenu()">
+          @for (message of chatMessages(); track message.id ?? $index) {
+            <article class="message-row" [class.self-message]="isSelfMessage(message)" [attr.data-message-id]="message.id">
+              <div class="message-bubble" [class.has-open-menu]="isMenuFor(message)">
                 @if (message.type === 'TEXT') {
                   <span class="message-content">{{ message.content }}</span>
                 } @else if (message.media) {
@@ -56,6 +56,13 @@
                        alt="Shared attachment">
                 }
                 <footer class="message-meta">
+                  @if (isSelfMessage(message) && message.id != null) {
+                    <button class="message-menu-trigger" type="button" aria-label="Message actions"
+                            aria-haspopup="menu" [attr.aria-expanded]="isMenuFor(message)"
+                            (click)="toggleMessageMenu(message, $event)">
+                      <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
+                    </button>
+                  }
                   <time>{{ message.createdAt | date:'HH:mm' }}</time>
                   @if (message.state === 'SENT') {
                     <span aria-label="Sent"><i class="fas fa-check" aria-hidden="true"></i></span>
@@ -66,10 +73,19 @@
                     </span>
                   }
                 </footer>
+                @if (isMenuFor(message)) {
+                  <div class="message-menu" [class.menu-above]="menuAbove()" role="menu" aria-label="Message actions"
+                       (click)="$event.stopPropagation()">
+                    <button class="message-menu-item delete-item" type="button" role="menuitem"
+                            (click)="openDeleteConfirm(message)">
+                      <i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>Delete</span>
+                    </button>
+                  </div>
+                }
               </div>
             </article>
           }
-          @if (isTyping(selectedChat().Id)) {
+          @if (isTyping(selectedChat().id)) {
             <article class="message-row typing-row" aria-label="Typing">
               <div class="message-bubble typing-bubble" aria-hidden="true">
                 <span class="typing-dot"></span>
@@ -122,4 +138,19 @@
       </section>
     }
   </section>
+
+  @if (deleteCandidate()) {
+    <div class="delete-modal-backdrop" (click)="cancelDelete()">
+      <div class="delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-message-title"
+           aria-describedby="delete-message-description" (click)="$event.stopPropagation()"
+           (keydown.escape)="cancelDelete()">
+        <h2 id="delete-message-title">Delete this message?</h2>
+        <p id="delete-message-description">This will permanently remove this message for everyone. This can’t be undone.</p>
+        <div class="delete-modal-actions">
+          <button #deleteCancelButton class="delete-cancel" type="button" (click)="cancelDelete()">Cancel</button>
+          <button class="delete-confirm" type="button" (click)="confirmDelete()">Delete</button>
+        </div>
+      </div>
+    </div>
+  }
 </main>

@@ -30,6 +30,18 @@ public class FileService {
         return uploadFile(sourceFile, fileUploadSubPath);
     }
 
+    public void deleteFile(@Nullable String filePath) {
+        if (filePath == null || filePath.isBlank()) {
+            return;
+        }
+        try {
+            boolean deleted = Files.deleteIfExists(Paths.get(filePath));
+            log.debug("Deleted media file {}: {}", filePath, deleted);
+        } catch (IOException e) {
+            log.warn("Could not delete the file at {}", filePath, e);
+        }
+    }
+
     private String uploadFile(
             @NonNull MultipartFile sourceFile,
             @NonNull String fileUploadSubPath

@@ -27,4 +27,4 @@ export function getAllUsersExceptSelf(http: HttpClient, rootUrl: string, params?
   );
 }
 
-getAllUsersExceptSelf.PATH = '/api/v1/users ';
+getAllUsersExceptSelf.PATH = '/api/v1/users';

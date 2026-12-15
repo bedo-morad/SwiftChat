@@ -21,7 +21,7 @@ export class UserService extends BaseService {
   }
 
   /** Path part for operation `getAllUsersExceptSelf()` */
-  static readonly GetAllUsersExceptSelfPath = '/api/v1/users ';
+  static readonly GetAllUsersExceptSelfPath = '/api/v1/users';
 
   /**
    * This method provides access to the full `HttpResponse`, allowing access to response headers.

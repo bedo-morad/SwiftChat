@@ -20,20 +20,27 @@ public class MessageController {
     private final MessageService messageService;
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public void saveMessage(@RequestBody MessageRequest message) {
-        messageService.saveMessage(message);
+    public ResponseEntity<MessageResponse> saveMessage(@RequestBody MessageRequest message) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(messageService.saveMessage(message));
     }
 
     @PostMapping(value = "/upload-media",consumes = "multipart/form-data")
-    @ResponseStatus(HttpStatus.CREATED)
-    public void uploadMessage(
+    public ResponseEntity<MessageResponse> uploadMessage(
             @RequestParam("chatId") String chatId,
             @Parameter()
             @RequestParam("file") MultipartFile file,
             Authentication authentication
     ) {
-        messageService.uploadMessageMedia(chatId, file, authentication);
+        return ResponseEntity.status(HttpStatus.CREATED).body(messageService.uploadMessageMedia(chatId, file, authentication));
+    }
+
+    @DeleteMapping("/{messageId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteMessage(
+            @PathVariable("messageId") Long messageId,
+            Authentication authentication
+    ) {
+        messageService.deleteMessage(messageId, authentication);
     }
 
     @PatchMapping

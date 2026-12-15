@@ -12,14 +12,14 @@ import { KeycloakService } from '../../utils/keycloak/keycloak-service';
 
 const CHATS: ChatResponse[] = [
   {
-    Id: 'chat-1',
+    id: 'chat-1',
     name: 'Ada Lovelace',
     lastMessage: 'Hello',
     lastMessageTime: new Date('2026-01-01T10:00:00Z').toString(),
     unreadCount: 2,
   },
   {
-    Id: 'chat-2',
+    id: 'chat-2',
     name: 'Alan Turing',
     lastMessage: 'Hi',
     lastMessageTime: new Date('2026-01-01T09:00:00Z').toString(),
@@ -40,9 +40,9 @@ describe('Main', () => {
   let fixture: ComponentFixture<Main>;
 
   const chatService = {
-    getChatsByRecipientId: () => of(CHATS.map(chat => ({ ...chat }))),
+    getChatsByRecipientId: vi.fn(() => of(CHATS.map(chat => ({ ...chat })))),
     createChat: vi.fn(() => of({ response: 'created-chat' })),
-    setChatFavorite: vi.fn(),
+    setFavorite: vi.fn(),
   };
   const toast = {
     error: vi.fn(),
@@ -50,6 +50,9 @@ describe('Main', () => {
   const messageService = {
     getMessagesByChatId: () => of([]),
     setMessagesToSeen: () => of(void 0),
+    deleteMessage: vi.fn(() => of(void 0)),
+    saveMessage: vi.fn(() => of({ id: 77, content: 'hi', type: 'TEXT', senderId: 'current-user', recipientId: 'other', state: 'SENT' })),
+    uploadMessage: vi.fn(() => of({ id: 78, type: 'IMAGE', senderId: 'current-user', recipientId: 'other', state: 'SENT' })),
   };
   const userService = {
     getAllUsersExceptSelf: () => of([CONTACT]),
@@ -61,9 +64,15 @@ describe('Main', () => {
 
   beforeEach(async () => {
     chatService.createChat.mockClear();
-    chatService.setChatFavorite.mockReset();
+    chatService.getChatsByRecipientId.mockClear();
+    chatService.getChatsByRecipientId.mockImplementation(() => of(CHATS.map(chat => ({ ...chat }))));
+    messageService.deleteMessage.mockReset();
+    messageService.deleteMessage.mockImplementation(() => of(void 0));
+    messageService.saveMessage.mockReset();
+    messageService.saveMessage.mockImplementation(() => of({ id: 77, content: 'hi', type: 'TEXT', senderId: 'current-user', recipientId: 'other', state: 'SENT' }));
+    chatService.setFavorite.mockReset();
     toast.error.mockReset();
-    chatService.setChatFavorite.mockImplementation((params: { chatId: string; body: { favorite: boolean } }) =>
+    chatService.setFavorite.mockImplementation((params: { chatId: string; body: { favorite: boolean } }) =>
       of({ favoritedAt: params.body.favorite ? '2026-01-02T10:00:00' : null })
     );
 
@@ -199,9 +208,9 @@ describe('Main', () => {
 
     expect(favoriteStar(root).getAttribute('aria-pressed')).toBe('true');
     expect(component.selectedChat().favoritedAt).toBe('2026-01-02T10:00:00');
-    expect(component.chats().find(chat => chat.Id === 'chat-1')?.favoritedAt)
+    expect(component.chats().find(chat => chat.id === 'chat-1')?.favoritedAt)
       .toBe('2026-01-02T10:00:00');
-    expect(chatService.setChatFavorite).toHaveBeenCalledWith({
+    expect(chatService.setFavorite).toHaveBeenCalledWith({
       chatId: 'chat-1',
       body: { favorite: true },
     });
@@ -233,7 +242,7 @@ describe('Main', () => {
     fixture.detectChanges();
 
     openConversation(root, 'Ada Lovelace');
-    chatService.setChatFavorite.mockReturnValueOnce(throwError(() => new Error('fail')));
+    chatService.setFavorite.mockReturnValueOnce(throwError(() => new Error('fail')));
 
     favoriteStar(root).click();
     fixture.detectChanges();
@@ -241,5 +250,208 @@ describe('Main', () => {
     expect(favoriteStar(root).getAttribute('aria-pressed')).toBe('false');
     expect(component.selectedChat().favoritedAt).toBeFalsy();
     expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  const OWN_MESSAGE = {
+    id: 11, senderId: 'current-user', recipientId: 'other-user',
+    content: 'mine', type: 'TEXT', state: 'SEEN', createdAt: new Date('2026-01-01T10:00:00Z').toString(),
+  } as any;
+  const OTHER_MESSAGE = {
+    id: 12, senderId: 'other-user', recipientId: 'current-user',
+    content: 'theirs', type: 'TEXT', state: 'SEEN', createdAt: new Date('2026-01-01T10:01:00Z').toString(),
+  } as any;
+
+  function openChatWithMessages(root: HTMLElement): void {
+    openConversation(root, 'Ada Lovelace');
+    component.selectedChat.set({
+      ...CHATS[0], senderId: 'current-user', recipientId: 'other-user',
+    });
+    component.chatMessages.set([{ ...OWN_MESSAGE }, { ...OTHER_MESSAGE }]);
+    fixture.detectChanges();
+  }
+
+  function messageTrigger(root: HTMLElement): HTMLButtonElement {
+    const trigger = root.querySelector<HTMLButtonElement>('.message-menu-trigger');
+    if (!trigger) throw new Error('Message menu trigger not found');
+    return trigger;
+  }
+
+  function openDeleteConfirm(root: HTMLElement): void {
+    messageTrigger(root).click();
+    fixture.detectChanges();
+    const item = root.querySelector<HTMLButtonElement>('.message-menu-item.delete-item');
+    if (!item) throw new Error('Delete menu item not found');
+    item.click();
+    fixture.detectChanges();
+  }
+
+  it('shows the message actions trigger only on own messages', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    const triggers = root.querySelectorAll('.message-menu-trigger');
+    expect(triggers.length).toBe(1);
+    expect(triggers[0].closest('.message-row')?.getAttribute('data-message-id')).toBe('11');
+    expect(normalize(triggers[0].getAttribute('aria-label'))).toBe('Message actions');
+  });
+
+  it('opens the delete-only menu under the bubble by default', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    messageTrigger(root).click();
+    fixture.detectChanges();
+
+    const menu = root.querySelector('.message-menu');
+    expect(menu).toBeTruthy();
+    expect(menu!.classList.contains('menu-above')).toBe(false);
+    expect(normalize(menu!.textContent)).toBe('Delete');
+    expect(root.querySelectorAll('.message-menu-item').length).toBe(1);
+  });
+
+  it('flips the menu above when there is no space below the bubble', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    const bubble = root.querySelector('.message-bubble') as HTMLElement;
+    const stream = root.querySelector('.message-stream') as HTMLElement;
+    bubble.getBoundingClientRect = () => ({ top: 90, bottom: 100, left: 0, right: 100, width: 100, height: 10, x: 0, y: 90, toJSON: () => ({}) }) as DOMRect;
+    stream.getBoundingClientRect = () => ({ top: 0, bottom: 110, left: 0, right: 100, width: 100, height: 110, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+
+    messageTrigger(root).click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('.message-menu')?.classList.contains('menu-above')).toBe(true);
+  });
+
+  it('shows a compact delete confirmation without a message preview', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    openDeleteConfirm(root);
+
+    const modal = root.querySelector('.delete-modal');
+    expect(modal).toBeTruthy();
+    expect(normalize(modal!.querySelector('h2')?.textContent)).toBe('Delete this message?');
+    expect(normalize(modal!.textContent)).toContain('permanently remove this message for everyone');
+    expect(normalize(modal!.textContent)).not.toContain('mine');
+    expect(normalize(modal!.querySelector('.delete-cancel')?.textContent)).toBe('Cancel');
+    expect(normalize(modal!.querySelector('.delete-confirm')?.textContent)).toBe('Delete');
+  });
+
+  it('confirming delete calls the service with the message id and removes it', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    openDeleteConfirm(root);
+    root.querySelector<HTMLButtonElement>('.delete-confirm')!.click();
+    fixture.detectChanges();
+
+    expect(messageService.deleteMessage).toHaveBeenCalledWith({ messageId: 11 });
+    expect(component.chatMessages().map(message => message.id)).toEqual([12]);
+    expect(root.querySelector('.delete-modal')).toBeNull();
+  });
+
+  it('cancel and Escape dismiss the confirmation without deleting', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    openDeleteConfirm(root);
+    root.querySelector<HTMLButtonElement>('.delete-cancel')!.click();
+    fixture.detectChanges();
+    expect(messageService.deleteMessage).not.toHaveBeenCalled();
+    expect(component.chatMessages().map(message => message.id)).toEqual([11, 12]);
+
+    openDeleteConfirm(root);
+    const modal = root.querySelector('.delete-modal') as HTMLElement;
+    modal.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(component.deleteCandidate()).toBeNull();
+    expect(messageService.deleteMessage).not.toHaveBeenCalled();
+    expect(component.chatMessages().map(message => message.id)).toEqual([11, 12]);
+  });
+
+  it('restores the message and shows a toast when delete fails', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.deleteMessage.mockImplementationOnce(() => throwError(() => ({ status: 500 })));
+
+    openDeleteConfirm(root);
+    root.querySelector<HTMLButtonElement>('.delete-confirm')!.click();
+    fixture.detectChanges();
+
+    expect(component.chatMessages().map(message => message.id)).toEqual([11, 12]);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a 404 delete response as already gone', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.deleteMessage.mockImplementationOnce(() => throwError(() => ({ status: 404 })));
+
+    openDeleteConfirm(root);
+    root.querySelector<HTMLButtonElement>('.delete-confirm')!.click();
+    fixture.detectChanges();
+
+    expect(component.chatMessages().map(message => message.id)).toEqual([12]);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('carries the server id on a locally sent message', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    component.messageContent = 'hi';
+
+    (component as any).sendMessage();
+    fixture.detectChanges();
+
+    expect(messageService.saveMessage).toHaveBeenCalled();
+    expect(component.chatMessages().at(-1)?.id).toBe(77);
+  });
+
+  it('removes the message on a DELETED notification in the open chat and carries inbound ids', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    const handle = (component as any).handleNotification.bind(component);
+
+    handle({
+      type: 'MESSAGE', chatId: 'chat-1', messageId: 55, senderId: 'other-user',
+      recipientId: 'current-user', content: 'inbound', messageType: 'TEXT',
+    });
+    expect(component.chatMessages().at(-1)?.id).toBe(55);
+
+    handle({ type: 'DELETED', chatId: 'chat-1', messageId: 11, senderId: 'current-user', recipientId: 'other-user' });
+    fixture.detectChanges();
+    expect(component.chatMessages().map(message => message.id)).toEqual([12, 55]);
+
+    const chatsCalls = chatService.getChatsByRecipientId.mock.calls.length;
+    handle({ type: 'DELETED', chatId: 'chat-1', messageId: 11, senderId: 'current-user', recipientId: 'other-user' });
+    fixture.detectChanges();
+    expect(component.chatMessages().map(message => message.id)).toEqual([12, 55]);
+    expect(chatService.getChatsByRecipientId.mock.calls.length).toBe(chatsCalls);
+  });
+
+  it('refetches chats on DELETED when not selected without creating a chat or bumping unread', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    const handle = (component as any).handleNotification.bind(component);
+    const callsBefore = chatService.getChatsByRecipientId.mock.calls.length;
+
+    handle({ type: 'DELETED', chatId: 'chat-unknown', messageId: 99, senderId: 'other-user', recipientId: 'current-user' });
+    fixture.detectChanges();
+
+    expect(chatService.getChatsByRecipientId.mock.calls.length).toBeGreaterThan(callsBefore);
+    expect(component.chats().map(chat => chat.id)).toEqual(['chat-1', 'chat-2']);
+    expect(component.chats().find(chat => chat.id === 'chat-1')?.unreadCount).toBe(2);
   });
 });

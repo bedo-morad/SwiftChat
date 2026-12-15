@@ -10,6 +10,8 @@ import { BaseService } from '../base-service';
 import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
+import { deleteMessage } from '../fn/message/delete-message';
+import { DeleteMessage$Params } from '../fn/message/delete-message';
 import { getMessagesByChatId } from '../fn/message/get-messages-by-chat-id';
 import { GetMessagesByChatId$Params } from '../fn/message/get-messages-by-chat-id';
 import { MessageResponse } from '../models/message-response';
@@ -35,7 +37,7 @@ export class MessageService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  saveMessage$Response(params: SaveMessage$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  saveMessage$Response(params: SaveMessage$Params, context?: HttpContext): Observable<StrictHttpResponse<MessageResponse>> {
     const obs = saveMessage(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -46,10 +48,10 @@ export class MessageService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  saveMessage(params: SaveMessage$Params, context?: HttpContext): Observable<void> {
+  saveMessage(params: SaveMessage$Params, context?: HttpContext): Observable<MessageResponse> {
     const resp = this.saveMessage$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
+      map((r: StrictHttpResponse<MessageResponse>): MessageResponse => r.body)
     );
   }
 
@@ -89,7 +91,7 @@ export class MessageService extends BaseService {
    *
    * This method sends `multipart/form-data` and handles request body of type `multipart/form-data`.
    */
-  uploadMessage$Response(params: UploadMessage$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  uploadMessage$Response(params: UploadMessage$Params, context?: HttpContext): Observable<StrictHttpResponse<MessageResponse>> {
     const obs = uploadMessage(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -100,10 +102,10 @@ export class MessageService extends BaseService {
    *
    * This method sends `multipart/form-data` and handles request body of type `multipart/form-data`.
    */
-  uploadMessage(params: UploadMessage$Params, context?: HttpContext): Observable<void> {
+  uploadMessage(params: UploadMessage$Params, context?: HttpContext): Observable<MessageResponse> {
     const resp = this.uploadMessage$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
+      map((r: StrictHttpResponse<MessageResponse>): MessageResponse => r.body)
     );
   }
 
@@ -131,6 +133,33 @@ export class MessageService extends BaseService {
     const resp = this.getMessagesByChatId$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Array<MessageResponse>>): Array<MessageResponse> => r.body)
+    );
+  }
+
+  /** Path part for operation `deleteMessage()` */
+  static readonly DeleteMessagePath = '/api/v1/messages/{messageId}';
+
+  /**
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `deleteMessage()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  deleteMessage$Response(params: DeleteMessage$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = deleteMessage(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `deleteMessage$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  deleteMessage(params: DeleteMessage$Params, context?: HttpContext): Observable<void> {
+    const resp = this.deleteMessage$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 
