@@ -53,13 +53,13 @@
                   <div class="message-editor" (click)="$event.stopPropagation()">
                     <span class="message-editor-label">EDITING</span>
                     <textarea #editTextarea class="message-editor-input" aria-label="Edit message"
-                              placeholder="Edit message…" rows="3" [(ngModel)]="editDraft"
+                              placeholder="Edit message…" [(ngModel)]="editDraft"
                               (keydown)="onEditKeyDown($event)"></textarea>
                     <div class="message-editor-footer">
                       <button class="message-editor-cancel" type="button" (click)="cancelEdit()"
-                              [disabled]="editPending()">Cancel</button>
+                              [disabled]="isCurrentEditPending()">Cancel</button>
                       <button class="message-editor-save" type="button" (click)="saveEdit()"
-                              [disabled]="!editDraft.trim() || editPending()">Save</button>
+                              [disabled]="!editDraft.trim() || isCurrentEditPending()">Save</button>
                     </div>
                   </div>
                 } @else if (message.type === 'TEXT') {
@@ -71,11 +71,12 @@
                   <img class="message-media" [src]="'data:image/jpg;base64,' + message.media"
                        alt="Shared attachment">
                 }
+                @if (!isEditing(message)) {
                 <footer class="message-meta">
                   @if (message.editedAt) {
-                    <span class="message-edited">edited · {{ message.editedAt | date:'HH:mm' }}</span>
+                    <span class="message-edited">edited ·</span>
                   }
-                  @if (isSelfMessage(message) && message.id != null && !isEditing(message)) {
+                  @if (isSelfMessage(message) && message.id != null) {
                     <button class="message-menu-trigger" type="button" aria-label="Message actions"
                             aria-haspopup="menu" [attr.aria-expanded]="isMenuFor(message)"
                             (click)="toggleMessageMenu(message, $event)">
@@ -92,6 +93,7 @@
                     </span>
                   }
                 </footer>
+                }
                 @if (isMenuFor(message)) {
                   <div class="message-menu" [class.menu-above]="menuAbove()" role="menu" aria-label="Message actions"
                        (click)="$event.stopPropagation()">

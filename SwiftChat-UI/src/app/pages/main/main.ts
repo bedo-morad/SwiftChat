@@ -50,6 +50,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   deleteCandidate = signal<MessageResponse | null>(null);
   editingMessageId = signal<number | null>(null);
   editPending = signal(false);
+  pendingEditMessageId = signal<number | null>(null);
   editDraft = '';
   recordingState = signal<'idle' | 'recording' | 'paused' | 'limit'>('idle');
   recordingElapsedMs = signal(0);
@@ -209,7 +210,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
       this.closeMessageMenu();
       return;
     }
-    this.menuAbove.set(this.shouldOpenMenuAbove(event));
+    this.menuAbove.set(this.shouldOpenMenuAbove(event, message));
     this.openMenuMessageId.set(message.id);
   }
 
@@ -235,8 +236,10 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     if (message.id == null) {
       return;
     }
+    if (this.pendingEditMessageId() === message.id) {
+      return;
+    }
     this.closeMessageMenu();
-    this.editPending.set(false);
     this.editDraft = message.content ?? '';
     this.editingMessageId.set(message.id);
     setTimeout(() => {
@@ -248,13 +251,26 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     }, 0);
   }
 
+  private setEditPending(messageId: number | null): void {
+    this.pendingEditMessageId.set(messageId);
+    this.editPending.set(messageId != null);
+  }
+
+  protected isCurrentEditPending(): boolean {
+    const pendingId = this.pendingEditMessageId();
+    return pendingId != null && pendingId === this.editingMessageId();
+  }
+
   protected cancelEdit(force = false): void {
-    if (this.editPending() && !force) {
+    const editingId = this.editingMessageId();
+    if (!force && editingId != null && this.pendingEditMessageId() === editingId) {
       return;
+    }
+    if (editingId != null && this.pendingEditMessageId() === editingId) {
+      this.setEditPending(null);
     }
     this.editingMessageId.set(null);
     this.editDraft = '';
-    this.editPending.set(false);
   }
 
   protected onEditKeyDown(event: KeyboardEvent): void {
@@ -268,7 +284,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
 
   protected saveEdit(): void {
     const messageId = this.editingMessageId();
-    if (messageId == null || this.editPending()) {
+    if (messageId == null || this.pendingEditMessageId() === messageId) {
       return;
     }
     const draft = this.editDraft;
@@ -287,13 +303,15 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     }
     const chatId = this.selectedChat().id;
     const wasLast = index === messages.length - 1;
-    this.editPending.set(true);
+    this.setEditPending(messageId);
     this.messageService.editMessage({
       messageId,
       body: {content: draft}
     }).subscribe({
       next: (res) => {
-        this.editPending.set(false);
+        if (this.pendingEditMessageId() === messageId) {
+          this.setEditPending(null);
+        }
         const newContent = res?.content ?? draft;
         const editedAt = res?.editedAt;
         this.chatMessages.update(current => current.map(message =>
@@ -303,10 +321,14 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
           this.selectedChat.update(chat => ({...chat, lastMessage: newContent, lastMessageTime: new Date().toString()}));
           this.updateChatPreview(chatId, newContent, false);
         }
-        this.cancelEdit(true);
+        if (this.editingMessageId() === messageId) {
+          this.cancelEdit(true);
+        }
       },
       error: () => {
-        this.editPending.set(false);
+        if (this.pendingEditMessageId() === messageId) {
+          this.setEditPending(null);
+        }
         this.toast.error('Could not edit message. Try again.');
       }
     });
@@ -360,7 +382,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     });
   }
 
-  private shouldOpenMenuAbove(event: MouseEvent): boolean {
+  private shouldOpenMenuAbove(event: MouseEvent, message: MessageResponse): boolean {
     const bubble = (event.currentTarget as HTMLElement | null)?.closest('.message-bubble');
     const viewport = this.scrollableDiv?.nativeElement;
     if (!bubble || !viewport) {
@@ -368,7 +390,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     }
     const bubbleRect = bubble.getBoundingClientRect();
     const viewportRect = viewport.getBoundingClientRect();
-    const menuHeight = 100;
+    const menuHeight = message.type === 'TEXT' ? 100 : 60;
     const spaceBelow = viewportRect.bottom - bubbleRect.bottom;
     const spaceAbove = bubbleRect.top - viewportRect.top;
     return spaceBelow < menuHeight + 6 && spaceAbove > spaceBelow;

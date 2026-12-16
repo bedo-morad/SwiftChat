@@ -550,6 +550,7 @@ describe('Main', () => {
     expect(textarea.value).toBe('mine');
     expect(normalize(root.querySelector('.message-editor-label')?.textContent)).toBe('EDITING');
     expect(root.querySelector('.message-row[data-message-id="11"] .message-menu-trigger')).toBeNull();
+    expect(root.querySelector('.message-row[data-message-id="11"] .message-meta')).toBeNull();
     expect(root.querySelector('.message-row[data-message-id="11"] .message-content')).toBeNull();
     expect(normalize(root.querySelector('.message-editor-cancel')?.textContent)).toBe('Cancel');
     expect(normalize(root.querySelector('.message-editor-save')?.textContent)).toBe('Save');
@@ -569,7 +570,10 @@ describe('Main', () => {
     expect(component.chatMessages().find(m => m.id === 11)?.content).toBe('updated');
     expect(component.chatMessages().find(m => m.id === 11)?.editedAt).toBe('2026-01-01T11:30:00');
     expect(root.querySelector('.message-editor')).toBeNull();
-    expect(normalize(root.querySelector('.message-row[data-message-id="11"] .message-edited')?.textContent)).toContain('edited');
+    const editedRow = root.querySelector('.message-row[data-message-id="11"]');
+    expect(normalize(editedRow?.querySelector('.message-edited')?.textContent)).toBe('edited ·');
+    // Single timestamp: the created time only, no editedAt time rendered.
+    expect(editedRow?.querySelectorAll('time').length).toBe(1);
   });
 
   it('updates the chat preview when editing the last message', () => {
@@ -732,6 +736,112 @@ describe('Main', () => {
     expect(chatService.getChatsByRecipientId.mock.calls.length).toBeGreaterThan(callsBefore);
     expect(component.chats().map(chat => chat.id)).toEqual(['chat-1', 'chat-2']);
     expect(component.chats().find(chat => chat.id === 'chat-1')?.unreadCount).toBe(2);
+  });
+
+  it('a pending save completing does not discard a newer editor opened on another message', async () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openConversation(root, 'Ada Lovelace');
+    component.selectedChat.set({ ...CHATS[0], senderId: 'current-user', recipientId: 'other-user' });
+    component.chatMessages.set([
+      { ...OWN_MESSAGE },
+      { id: 13, senderId: 'current-user', recipientId: 'other-user', content: 'second', type: 'TEXT', state: 'SEEN', createdAt: OWN_MESSAGE.createdAt } as any,
+    ]);
+    fixture.detectChanges();
+    const pending = new Subject<any>();
+    messageService.editMessage.mockImplementationOnce(() => pending.asObservable());
+
+    const firstTextarea = openEditEditor(root);
+    setEditDraft(firstTextarea, 'first updated');
+    root.querySelector<HTMLButtonElement>('.message-editor-save')!.click();
+    fixture.detectChanges();
+    expect(messageService.editMessage).toHaveBeenCalledTimes(1);
+
+    // Open the editor on the second message while the first save is in flight.
+    triggerForRow(root, '13').click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('.message-menu-item.edit-item')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const secondTextarea = root.querySelector<HTMLTextAreaElement>('.message-editor-input')!;
+    setEditDraft(secondTextarea, 'second draft');
+
+    pending.next({ id: 11, content: 'first updated', type: 'TEXT', editedAt: '2026-01-01T11:30:00' });
+    pending.complete();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.chatMessages().find(m => m.id === 11)?.content).toBe('first updated');
+    expect(component.editingMessageId()).toBe(13);
+    const editor = root.querySelector<HTMLTextAreaElement>('.message-editor-input');
+    expect(editor).toBeTruthy();
+    expect(editor!.value).toBe('second draft');
+    expect(component.chatMessages().find(m => m.id === 13)?.content).toBe('second');
+  });
+
+  it('saving an untouched draft does not call the service and closes the editor', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    openEditEditor(root);
+    root.querySelector<HTMLButtonElement>('.message-editor-save')!.click();
+    fixture.detectChanges();
+
+    expect(messageService.editMessage).not.toHaveBeenCalled();
+    expect(root.querySelector('.message-editor')).toBeNull();
+    expect(component.chatMessages().find(m => m.id === 11)?.content).toBe('mine');
+    expect(component.chatMessages().find(m => m.id === 11)?.editedAt).toBeUndefined();
+  });
+
+  it('flips the menu for TEXT but not IMAGE when space below is between 60 and 100, and for both at 10', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openConversation(root, 'Ada Lovelace');
+    component.selectedChat.set({ ...CHATS[0], senderId: 'current-user', recipientId: 'other-user' });
+    component.chatMessages.set([
+      { ...OWN_MESSAGE },
+      { id: 21, senderId: 'current-user', recipientId: 'other-user', type: 'IMAGE', state: 'SEEN', createdAt: OWN_MESSAGE.createdAt } as any,
+    ]);
+    fixture.detectChanges();
+
+    const stream = root.querySelector('.message-stream') as HTMLElement;
+    const rect = (top: number, bottom: number) => () => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+
+    // spaceBelow = 80 (between 60 and 100), spaceAbove = 100.
+    stream.getBoundingClientRect = rect(0, 200);
+    let bubble = root.querySelector('.message-row[data-message-id="11"] .message-bubble') as HTMLElement;
+    bubble.getBoundingClientRect = rect(100, 120);
+    triggerForRow(root, '11').click();
+    fixture.detectChanges();
+    expect(root.querySelector('.message-menu')?.classList.contains('menu-above')).toBe(true);
+    (component as any).closeMessageMenu();
+    fixture.detectChanges();
+
+    bubble = root.querySelector('.message-row[data-message-id="21"] .message-bubble') as HTMLElement;
+    bubble.getBoundingClientRect = rect(100, 120);
+    triggerForRow(root, '21').click();
+    fixture.detectChanges();
+    expect(root.querySelector('.message-menu')?.classList.contains('menu-above')).toBe(false);
+    (component as any).closeMessageMenu();
+    fixture.detectChanges();
+
+    // spaceBelow = 10 flips for both types.
+    bubble = root.querySelector('.message-row[data-message-id="11"] .message-bubble') as HTMLElement;
+    bubble.getBoundingClientRect = rect(150, 190);
+    triggerForRow(root, '11').click();
+    fixture.detectChanges();
+    expect(root.querySelector('.message-menu')?.classList.contains('menu-above')).toBe(true);
+    (component as any).closeMessageMenu();
+    fixture.detectChanges();
+
+    bubble = root.querySelector('.message-row[data-message-id="21"] .message-bubble') as HTMLElement;
+    bubble.getBoundingClientRect = rect(150, 190);
+    triggerForRow(root, '21').click();
+    fixture.detectChanges();
+    expect(root.querySelector('.message-menu')?.classList.contains('menu-above')).toBe(true);
   });
 
   it('refetches chats on DELETED when not selected without creating a chat or bumping unread', () => {

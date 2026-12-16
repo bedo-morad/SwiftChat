@@ -27,6 +27,7 @@ import java.time.LocalDateTime;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -162,7 +163,7 @@ public class MessageService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only text messages can be edited");
         }
         String newContent = request.content();
-        if (newContent.equals(message.getContent())) {
+        if (Objects.equals(message.getContent(), newContent)) {
             return messageMapper.toMessageResponse(message);
         }
         message.setContent(newContent);
