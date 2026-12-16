@@ -23,6 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -148,6 +149,40 @@ public class MessageService {
             notificationService.sendNotification(senderId, notification);
         };
         registerAfterCommit(afterDelete);
+    }
+
+    @Transactional
+    public MessageResponse editMessage(Long messageId, EditMessageRequest request, Authentication authentication) {
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found"));
+        if (!message.getSenderId().equals(authentication.getName())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found");
+        }
+        if (message.getType() != MessageType.TEXT) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only text messages can be edited");
+        }
+        String newContent = request.content();
+        if (newContent.equals(message.getContent())) {
+            return messageMapper.toMessageResponse(message);
+        }
+        message.setContent(newContent);
+        message.setEditedAt(LocalDateTime.now());
+        Message savedMessage = messageRepository.save(message);
+        log.info("Edited message {} in chat {}", savedMessage.getId(),
+                savedMessage.getChat() != null ? savedMessage.getChat().getId() : null);
+        final String chatId = savedMessage.getChat() != null ? savedMessage.getChat().getId() : null;
+        final String senderId = savedMessage.getSenderId();
+        final String recipientId = savedMessage.getRecipientId();
+        Notification notification = notificationBuilder(NotificationType.EDIT, chatId, savedMessage.getId(), senderId, recipientId)
+                .content(savedMessage.getContent())
+                .messageType(savedMessage.getType())
+                .editedAt(savedMessage.getEditedAt())
+                .build();
+        registerAfterCommit(() -> {
+            notificationService.sendNotification(recipientId, notification);
+            notificationService.sendNotification(senderId, notification);
+        });
+        return messageMapper.toMessageResponse(savedMessage);
     }
 
     private Notification.NotificationBuilder notificationBuilder(NotificationType type, String chatId, Long messageId,

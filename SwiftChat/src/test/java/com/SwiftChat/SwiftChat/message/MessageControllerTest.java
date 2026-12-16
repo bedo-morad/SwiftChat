@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -95,6 +96,66 @@ class MessageControllerTest {
     void deleteMessageReturns401WhenUnauthenticated() throws Exception {
         mockMvc.perform(delete("/api/v1/messages/{messageId}", 7L))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(username = "sender-1")
+    void editMessageReturns200WithEditedAt() throws Exception {
+        when(messageService.editMessage(eq(7L), any(EditMessageRequest.class), any(Authentication.class))).thenReturn(
+                MessageResponse.builder().id(7L).content("updated").type(MessageType.TEXT)
+                        .editedAt(java.time.LocalDateTime.of(2026, 1, 2, 11, 30)).build());
+
+        mockMvc.perform(patch("/api/v1/messages/{messageId}", 7L).with(user("sender-1"))
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"content\":\"updated\"}"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(APPLICATION_JSON))
+                .andExpect(jsonPath("$.id").value(7))
+                .andExpect(jsonPath("$.content").value("updated"))
+                .andExpect(jsonPath("$.editedAt").exists());
+
+        verify(messageService).editMessage(eq(7L), any(EditMessageRequest.class), any(Authentication.class));
+    }
+
+    @Test
+    @WithMockUser(username = "sender-1")
+    void editMessageReturns400ForBlankContent() throws Exception {
+        mockMvc.perform(patch("/api/v1/messages/{messageId}", 7L).with(user("sender-1"))
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"content\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void editMessageReturns401WhenUnauthenticated() throws Exception {
+        mockMvc.perform(patch("/api/v1/messages/{messageId}", 7L)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"content\":\"updated\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(username = "recipient-1")
+    void editMessageReturns404WhenServiceRejects() throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found"))
+                .when(messageService).editMessage(eq(9L), any(EditMessageRequest.class), any(Authentication.class));
+
+        mockMvc.perform(patch("/api/v1/messages/{messageId}", 9L).with(user("recipient-1"))
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"content\":\"updated\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(username = "sender-1")
+    void editMessageReturns404ForMissingMessage() throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found"))
+                .when(messageService).editMessage(eq(99L), any(EditMessageRequest.class), any(Authentication.class));
+
+        mockMvc.perform(patch("/api/v1/messages/{messageId}", 99L).with(user("sender-1"))
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"content\":\"updated\"}"))
+                .andExpect(status().isNotFound());
     }
 
     @Test

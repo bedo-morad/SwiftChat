@@ -13,11 +13,13 @@ export type { SetMessagesToSeen$Params as SetMessagesToSeen$Params } from './fn/
 export { setMessagesToSeen as setMessagesToSeen } from './fn/message/set-messages-to-seen';
 export type { UploadMessage$Params as UploadMessage$Params } from './fn/message/upload-message';
 export { uploadMessage as uploadMessage } from './fn/message/upload-message';
+export type { DeleteMessage$Params as DeleteMessage$Params } from './fn/message/delete-message';
+export { deleteMessage as deleteMessage } from './fn/message/delete-message';
+export type { EditMessage$Params as EditMessage$Params } from './fn/message/edit-message';
+export { editMessage as editMessage } from './fn/message/edit-message';
 export type { GetMessageMedia$Params as GetMessageMedia$Params } from './fn/message/get-message-media';
 export { getMessageMedia as getMessageMedia } from './fn/message/get-message-media';
 export type { GetMessagesByChatId$Params as GetMessagesByChatId$Params } from './fn/message/get-messages-by-chat-id';
 export { getMessagesByChatId as getMessagesByChatId } from './fn/message/get-messages-by-chat-id';
-export type { DeleteMessage$Params as DeleteMessage$Params } from './fn/message/delete-message';
-export { deleteMessage as deleteMessage } from './fn/message/delete-message';
 export type { GetAllUsersExceptSelf$Params as GetAllUsersExceptSelf$Params } from './fn/user/get-all-users-except-self';
 export { getAllUsersExceptSelf as getAllUsersExceptSelf } from './fn/user/get-all-users-except-self';

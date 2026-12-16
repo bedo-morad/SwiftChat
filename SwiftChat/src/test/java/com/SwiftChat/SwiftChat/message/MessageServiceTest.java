@@ -26,6 +26,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -410,6 +411,128 @@ class MessageServiceTest {
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
         verify(messageRepository, never()).delete(any(Message.class));
+        verify(notificationService, never()).sendNotification(anyString(), any());
+    }
+
+    private Message editableMessage(Long id, MessageType type, MessageState state, String content, LocalDateTime editedAt) {
+        Message message = deletableMessage(id, type, null);
+        message.setState(state);
+        message.setContent(content);
+        message.setEditedAt(editedAt);
+        message.setCreatedDate(LocalDateTime.of(2026, 1, 1, 9, 0));
+        return message;
+    }
+
+    private void stubFullMapper() {
+        when(messageRepository.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(messageMapper.toMessageResponse(any(Message.class))).thenAnswer(invocation -> {
+            Message message = invocation.getArgument(0);
+            return MessageResponse.builder().id(message.getId()).content(message.getContent())
+                    .type(message.getType()).state(message.getState()).editedAt(message.getEditedAt())
+                    .createdAt(message.getCreatedDate()).senderId(message.getSenderId())
+                    .recipientId(message.getRecipientId()).build();
+        });
+    }
+
+    @Test
+    void ownerEditsOwnTextMessageAndBothSidesAreNotified() {
+        stubFullMapper();
+        Message message = editableMessage(21L, MessageType.TEXT, MessageState.SENT, "hello", null);
+        when(messageRepository.findById(21L)).thenReturn(Optional.of(message));
+
+        MessageResponse response = messageService.editMessage(21L, new EditMessageRequest("hello updated"), senderAuth);
+
+        assertThat(response.getContent()).isEqualTo("hello updated");
+        assertThat(response.getEditedAt()).isNotNull();
+        assertThat(message.getEditedAt()).isEqualTo(response.getEditedAt());
+        assertThat(message.getState()).isEqualTo(MessageState.SENT);
+        assertThat(message.getType()).isEqualTo(MessageType.TEXT);
+        assertThat(message.getCreatedDate()).isEqualTo(LocalDateTime.of(2026, 1, 1, 9, 0));
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq("recipient-1"), captor.capture());
+        verify(notificationService).sendNotification(eq("sender-1"), captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(notification -> {
+            assertThat(notification.getType()).isEqualTo(NotificationType.EDIT);
+            assertThat(notification.getMessageId()).isEqualTo(21L);
+            assertThat(notification.getChatId()).isEqualTo("chat-1");
+            assertThat(notification.getSenderId()).isEqualTo("sender-1");
+            assertThat(notification.getRecipientId()).isEqualTo("recipient-1");
+            assertThat(notification.getContent()).isEqualTo("hello updated");
+            assertThat(notification.getEditedAt()).isEqualTo(message.getEditedAt());
+        });
+    }
+
+    @Test
+    void ownerEditsSeenMessageKeepsSeenState() {
+        stubFullMapper();
+        Message message = editableMessage(22L, MessageType.TEXT, MessageState.SEEN, "hello", null);
+        when(messageRepository.findById(22L)).thenReturn(Optional.of(message));
+
+        MessageResponse response = messageService.editMessage(22L, new EditMessageRequest("edited seen"), senderAuth);
+
+        assertThat(response.getContent()).isEqualTo("edited seen");
+        assertThat(response.getState()).isEqualTo(MessageState.SEEN);
+        assertThat(message.getState()).isEqualTo(MessageState.SEEN);
+    }
+
+    @Test
+    void nonOwnerEditGets404AndNothingChangesOrNotifies() {
+        Message message = editableMessage(23L, MessageType.TEXT, MessageState.SENT, "hello", null);
+        when(messageRepository.findById(23L)).thenReturn(Optional.of(message));
+
+        assertThatThrownBy(() -> messageService.editMessage(23L, new EditMessageRequest("hijacked"), authFor("recipient-1")))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThat(message.getContent()).isEqualTo("hello");
+        assertThat(message.getEditedAt()).isNull();
+        verify(messageRepository, never()).save(any(Message.class));
+        verify(notificationService, never()).sendNotification(anyString(), any());
+    }
+
+    @Test
+    void missingMessageEditGets404() {
+        when(messageRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> messageService.editMessage(99L, new EditMessageRequest("x"), senderAuth))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(messageRepository, never()).save(any(Message.class));
+        verify(notificationService, never()).sendNotification(anyString(), any());
+    }
+
+    private static Stream<Arguments> nonTextEditableMessages() {
+        return Stream.of(
+                Arguments.of(24L, MessageType.IMAGE),
+                Arguments.of(25L, MessageType.AUDIO));
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonTextEditableMessages")
+    void nonTextMessageEditGets400(Long messageId, MessageType type) {
+        Message message = editableMessage(messageId, type, MessageState.SENT, "original", null);
+        when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
+
+        assertThatThrownBy(() -> messageService.editMessage(messageId, new EditMessageRequest("changed"), senderAuth))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThat(message.getContent()).isEqualTo("original");
+        verify(messageRepository, never()).save(any(Message.class));
+        verify(notificationService, never()).sendNotification(anyString(), any());
+    }
+
+    @Test
+    void unchangedContentEditIsNoOp() {
+        stubFullMapper();
+        LocalDateTime previousEditedAt = LocalDateTime.of(2026, 1, 2, 10, 0);
+        Message message = editableMessage(26L, MessageType.TEXT, MessageState.SEEN, "same", previousEditedAt);
+        when(messageRepository.findById(26L)).thenReturn(Optional.of(message));
+
+        MessageResponse response = messageService.editMessage(26L, new EditMessageRequest("same"), senderAuth);
+
+        assertThat(response.getContent()).isEqualTo("same");
+        assertThat(response.getEditedAt()).isEqualTo(previousEditedAt);
+        assertThat(message.getEditedAt()).isEqualTo(previousEditedAt);
+        verify(messageRepository, never()).save(any(Message.class));
         verify(notificationService, never()).sendNotification(anyString(), any());
     }
 

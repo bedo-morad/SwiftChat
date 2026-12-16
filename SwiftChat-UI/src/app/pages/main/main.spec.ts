@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { ToastService } from '../../utils/toast/toast-service';
 
 import { Main } from './main';
@@ -51,6 +51,7 @@ describe('Main', () => {
     getMessagesByChatId: () => of([]),
     setMessagesToSeen: () => of(void 0),
     deleteMessage: vi.fn(() => of(void 0)),
+    editMessage: vi.fn((params: any) => of({ id: params?.messageId ?? 11, content: params?.body?.content ?? 'updated', type: 'TEXT', editedAt: '2026-01-01T11:30:00' })),
     saveMessage: vi.fn(() => of({ id: 77, content: 'hi', type: 'TEXT', senderId: 'current-user', recipientId: 'other', state: 'SENT' })),
     uploadMessage: vi.fn(() => of({ id: 78, type: 'IMAGE', senderId: 'current-user', recipientId: 'other', state: 'SENT' })),
     getMessageMedia: vi.fn(() => of(new Blob(['voice'], {type: 'audio/webm'}))),
@@ -69,6 +70,9 @@ describe('Main', () => {
     chatService.getChatsByRecipientId.mockImplementation(() => of(CHATS.map(chat => ({ ...chat }))));
     messageService.deleteMessage.mockReset();
     messageService.deleteMessage.mockImplementation(() => of(void 0));
+    messageService.editMessage.mockReset();
+    messageService.editMessage.mockImplementation((params: any) =>
+      of({ id: params.messageId, content: params.body.content, type: 'TEXT', editedAt: '2026-01-01T11:30:00' }));
     messageService.saveMessage.mockReset();
     messageService.saveMessage.mockImplementation(() => of({ id: 77, content: 'hi', type: 'TEXT', senderId: 'current-user', recipientId: 'other', state: 'SENT' }));
     chatService.setFavorite.mockReset();
@@ -297,7 +301,7 @@ describe('Main', () => {
     expect(normalize(triggers[0].getAttribute('aria-label'))).toBe('Message actions');
   });
 
-  it('opens the delete-only menu under the bubble by default', () => {
+  it('opens the menu under the bubble by default with Edit above Delete', () => {
     const root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     openChatWithMessages(root);
@@ -308,8 +312,12 @@ describe('Main', () => {
     const menu = root.querySelector('.message-menu');
     expect(menu).toBeTruthy();
     expect(menu!.classList.contains('menu-above')).toBe(false);
-    expect(normalize(menu!.textContent)).toBe('Delete');
-    expect(root.querySelectorAll('.message-menu-item').length).toBe(1);
+    expect(normalize(menu!.textContent)).toBe('EditDelete');
+    const items = root.querySelectorAll('.message-menu-item');
+    expect(items.length).toBe(2);
+    expect(items[0].classList.contains('edit-item')).toBe(true);
+    expect(items[1].classList.contains('delete-item')).toBe(true);
+    expect(menu!.querySelector('.message-menu-divider')).toBeTruthy();
   });
 
   it('flips the menu above when there is no space below the bubble', () => {
@@ -472,6 +480,258 @@ describe('Main', () => {
     fixture.detectChanges();
     expect(component.chatMessages().map(message => message.id)).toEqual([12, 55]);
     expect(chatService.getChatsByRecipientId.mock.calls.length).toBe(chatsCalls);
+  });
+
+  function openEditEditor(root: HTMLElement): HTMLTextAreaElement {
+    messageTrigger(root).click();
+    fixture.detectChanges();
+    const item = root.querySelector<HTMLButtonElement>('.message-menu-item.edit-item');
+    if (!item) throw new Error('Edit menu item not found');
+    item.click();
+    fixture.detectChanges();
+    const textarea = root.querySelector<HTMLTextAreaElement>('.message-editor-input');
+    if (!textarea) throw new Error('Edit textarea not found');
+    return textarea;
+  }
+
+  function setEditDraft(textarea: HTMLTextAreaElement, value: string): void {
+    textarea.value = value;
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+  }
+
+  function triggerForRow(root: HTMLElement, messageId: string): HTMLButtonElement {
+    const row = Array.from(root.querySelectorAll<HTMLElement>('.message-row'))
+      .find(candidate => candidate.getAttribute('data-message-id') === messageId);
+    const trigger = row?.querySelector<HTMLButtonElement>('.message-menu-trigger');
+    if (!trigger) throw new Error(`Trigger for message ${messageId} not found`);
+    return trigger;
+  }
+
+  it('shows Edit only on own TEXT messages, not own IMAGE/AUDIO or incoming', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openConversation(root, 'Ada Lovelace');
+    component.selectedChat.set({ ...CHATS[0], senderId: 'current-user', recipientId: 'other-user' });
+    component.chatMessages.set([
+      { ...OWN_MESSAGE },
+      { id: 21, senderId: 'current-user', recipientId: 'other-user', type: 'IMAGE', state: 'SEEN', createdAt: OWN_MESSAGE.createdAt } as any,
+      { id: 22, senderId: 'current-user', recipientId: 'other-user', type: 'AUDIO', state: 'SEEN', createdAt: OWN_MESSAGE.createdAt } as any,
+      { ...OTHER_MESSAGE },
+    ]);
+    fixture.detectChanges();
+
+    for (const id of ['21', '22']) {
+      triggerForRow(root, id).click();
+      fixture.detectChanges();
+      expect(root.querySelector('.message-menu-item.edit-item')).toBeNull();
+      expect(root.querySelector('.message-menu-item.delete-item')).toBeTruthy();
+      (component as any).closeMessageMenu();
+      fixture.detectChanges();
+    }
+
+    triggerForRow(root, '11').click();
+    fixture.detectChanges();
+    expect(root.querySelector('.message-menu-item.edit-item')).toBeTruthy();
+    expect(root.querySelector('.message-row[data-message-id="12"] .message-menu-trigger')).toBeNull();
+    expect(root.querySelector('.message-row[data-message-id="12"] .message-menu-item')).toBeNull();
+  });
+
+  it('clicking Edit opens the inline editor prefilled and hides the trigger', async () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    openEditEditor(root);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const textarea = root.querySelector<HTMLTextAreaElement>('.message-editor-input')!;
+
+    expect(textarea.value).toBe('mine');
+    expect(normalize(root.querySelector('.message-editor-label')?.textContent)).toBe('EDITING');
+    expect(root.querySelector('.message-row[data-message-id="11"] .message-menu-trigger')).toBeNull();
+    expect(root.querySelector('.message-row[data-message-id="11"] .message-content')).toBeNull();
+    expect(normalize(root.querySelector('.message-editor-cancel')?.textContent)).toBe('Cancel');
+    expect(normalize(root.querySelector('.message-editor-save')?.textContent)).toBe('Save');
+  });
+
+  it('saving calls the service, updates the bubble and marker', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    const textarea = openEditEditor(root);
+    setEditDraft(textarea, 'updated');
+    root.querySelector<HTMLButtonElement>('.message-editor-save')!.click();
+    fixture.detectChanges();
+
+    expect(messageService.editMessage).toHaveBeenCalledWith({ messageId: 11, body: { content: 'updated' } });
+    expect(component.chatMessages().find(m => m.id === 11)?.content).toBe('updated');
+    expect(component.chatMessages().find(m => m.id === 11)?.editedAt).toBe('2026-01-01T11:30:00');
+    expect(root.querySelector('.message-editor')).toBeNull();
+    expect(normalize(root.querySelector('.message-row[data-message-id="11"] .message-edited')?.textContent)).toContain('edited');
+  });
+
+  it('updates the chat preview when editing the last message', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openConversation(root, 'Ada Lovelace');
+    component.selectedChat.set({ ...CHATS[0], senderId: 'current-user', recipientId: 'other-user', lastMessage: 'mine' });
+    component.chatMessages.set([{ ...OWN_MESSAGE }]);
+    component.chats.set([{ ...CHATS[0], senderId: 'current-user', recipientId: 'other-user', lastMessage: 'mine' }, { ...CHATS[1] }]);
+    fixture.detectChanges();
+
+    const textarea = openEditEditor(root);
+    setEditDraft(textarea, 'updated preview');
+    root.querySelector<HTMLButtonElement>('.message-editor-save')!.click();
+    fixture.detectChanges();
+
+    expect(component.chats().find(c => c.id === 'chat-1')?.lastMessage).toBe('updated preview');
+  });
+
+  it('Cancel and Escape discard the draft without calling the service', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    let textarea = openEditEditor(root);
+    setEditDraft(textarea, 'discarded');
+    root.querySelector<HTMLButtonElement>('.message-editor-cancel')!.click();
+    fixture.detectChanges();
+    expect(messageService.editMessage).not.toHaveBeenCalled();
+    expect(component.chatMessages().find(m => m.id === 11)?.content).toBe('mine');
+    expect(root.querySelector('.message-editor')).toBeNull();
+
+    textarea = openEditEditor(root);
+    setEditDraft(textarea, 'discarded again');
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(messageService.editMessage).not.toHaveBeenCalled();
+    expect(component.chatMessages().find(m => m.id === 11)?.content).toBe('mine');
+    expect(root.querySelector('.message-editor')).toBeNull();
+  });
+
+  it('Enter saves the edit', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    const textarea = openEditEditor(root);
+    setEditDraft(textarea, 'via enter');
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+
+    expect(messageService.editMessage).toHaveBeenCalledWith({ messageId: 11, body: { content: 'via enter' } });
+    expect(component.chatMessages().find(m => m.id === 11)?.content).toBe('via enter');
+  });
+
+  it('blank draft disables Save', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    const textarea = openEditEditor(root);
+    setEditDraft(textarea, '   ');
+    fixture.detectChanges();
+
+    expect(root.querySelector<HTMLButtonElement>('.message-editor-save')!.disabled).toBe(true);
+    expect(textarea.placeholder).toContain('Edit message');
+  });
+
+  it('blocks a second save while one is pending', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    const pending = new Subject<any>();
+    messageService.editMessage.mockImplementationOnce(() => pending.asObservable());
+
+    const textarea = openEditEditor(root);
+    setEditDraft(textarea, 'updated');
+    const save = root.querySelector<HTMLButtonElement>('.message-editor-save')!;
+    save.click();
+    fixture.detectChanges();
+    save.click();
+    (component as any).saveEdit();
+    fixture.detectChanges();
+
+    expect(messageService.editMessage).toHaveBeenCalledTimes(1);
+    pending.next({ id: 11, content: 'updated', editedAt: '2026-01-01T11:30:00' });
+    pending.complete();
+    fixture.detectChanges();
+    expect(component.chatMessages().find(m => m.id === 11)?.content).toBe('updated');
+  });
+
+  it('keeps the editor and draft on service error with a toast', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.editMessage.mockImplementationOnce(() => throwError(() => ({ status: 500 })));
+
+    const textarea = openEditEditor(root);
+    setEditDraft(textarea, 'unsaved');
+    root.querySelector<HTMLButtonElement>('.message-editor-save')!.click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('.message-editor')).toBeTruthy();
+    expect((root.querySelector<HTMLTextAreaElement>('.message-editor-input'))!.value).toBe('unsaved');
+    expect(component.chatMessages().find(m => m.id === 11)?.content).toBe('mine');
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels editing when switching chats', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    openEditEditor(root);
+    expect(root.querySelector('.message-editor')).toBeTruthy();
+
+    openConversation(root, 'Alan Turing');
+    fixture.detectChanges();
+
+    expect(component.editingMessageId()).toBeNull();
+    expect(root.querySelector('.message-editor')).toBeNull();
+  });
+
+  it('updates the open chat on an incoming EDIT notification by id, and the originator echo is a no-op', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    const handle = (component as any).handleNotification.bind(component);
+
+    handle({
+      type: 'EDIT', chatId: 'chat-1', messageId: 11, senderId: 'current-user', recipientId: 'other-user',
+      content: 'edited elsewhere', editedAt: '2026-01-01T12:00:00',
+    });
+    fixture.detectChanges();
+    expect(component.chatMessages().find(m => m.id === 11)?.content).toBe('edited elsewhere');
+    expect(component.chatMessages().find(m => m.id === 11)?.editedAt).toBe('2026-01-01T12:00:00');
+    expect(component.chatMessages().length).toBe(2);
+
+    // Originator echo: same content already applied from the HTTP response.
+    handle({
+      type: 'EDIT', chatId: 'chat-1', messageId: 11, senderId: 'current-user', recipientId: 'other-user',
+      content: 'edited elsewhere', editedAt: '2026-01-01T12:00:00',
+    });
+    fixture.detectChanges();
+    expect(component.chatMessages().length).toBe(2);
+    expect(component.chatMessages().find(m => m.id === 11)?.content).toBe('edited elsewhere');
+  });
+
+  it('refetches chats on EDIT for an unselected chat without a phantom chat or unread bump', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    const handle = (component as any).handleNotification.bind(component);
+    const callsBefore = chatService.getChatsByRecipientId.mock.calls.length;
+
+    handle({
+      type: 'EDIT', chatId: 'chat-unknown', messageId: 99, senderId: 'other-user', recipientId: 'current-user',
+      content: 'changed', editedAt: '2026-01-01T12:00:00',
+    });
+    fixture.detectChanges();
+
+    expect(chatService.getChatsByRecipientId.mock.calls.length).toBeGreaterThan(callsBefore);
+    expect(component.chats().map(chat => chat.id)).toEqual(['chat-1', 'chat-2']);
+    expect(component.chats().find(chat => chat.id === 'chat-1')?.unreadCount).toBe(2);
   });
 
   it('refetches chats on DELETED when not selected without creating a chat or bumping unread', () => {

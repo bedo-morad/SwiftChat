@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -52,6 +53,18 @@ public class MessageController {
             Authentication authentication
     ) {
         messageService.deleteMessage(messageId, authentication);
+    }
+
+    @PatchMapping("/{messageId}")
+    @ApiResponse(responseCode = "200", description = "OK",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = MessageResponse.class)))
+    public ResponseEntity<MessageResponse> editMessage(
+            @PathVariable("messageId") Long messageId,
+            @Valid @RequestBody EditMessageRequest request,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(messageService.editMessage(messageId, request, authentication));
     }
 
     @PatchMapping

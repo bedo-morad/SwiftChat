@@ -5,7 +5,8 @@ export interface Notification {
   senderId?: string;
   recipientId?: string;
   messageType?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'AUDIO';
-  type?: 'SEEN' | 'MESSAGE' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'TYPING' | 'DELETED';
+  type?: 'SEEN' | 'MESSAGE' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'TYPING' | 'DELETED' | 'EDIT';
   chatName?: string;
-  media?: string
+  media?: string;
+  editedAt?: string;
 }
