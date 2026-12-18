@@ -69,7 +69,7 @@ flowchart LR
 - Chat responses derive unread counts from messages addressed to the current user with `SENT` state; messages transition to `SEEN` through the API.
 - Favorites are stored per user in a `chat_favorite` join row with a unique `(user_id, chat_id)` constraint, and `ChatResponse.favoritedAt` is derived for the calling user.
 - Multipart image uploads are stored under per-user directories on the local filesystem.
-- `springdoc-openapi` exposes local Swagger/OpenAPI, and `ng-openapi-gen` generated the checked-in Angular services and models.
+- `springdoc-openapi` exposes local Swagger/OpenAPI, and the checked-in Angular services and models under `SwiftChat-UI/src/app/services/` are generated from the canonical spec at `SwiftChat-UI/src/openapi/openapi.json` (see "Regenerating the API client" below).
 
 ## Features
 
@@ -85,7 +85,7 @@ flowchart LR
 
 | Area | Technology |
 | --- | --- |
-| Frontend | Angular 22, TypeScript 6, Bootstrap, SockJS/STOMP, Keycloak JS, openapi-gen |
+| Frontend | Angular 22, TypeScript 6, Bootstrap, SockJS/STOMP, Keycloak JS |
 | Backend | Java 17, Spring Boot 4.1, Spring MVC, Spring Security OAuth2 resource server, Spring Data JPA, Spring WebSocket, springdoc-openapi |
 | Data and infrastructure | PostgreSQL, Keycloak 26, Docker Compose, local filesystem media storage |
 
@@ -133,6 +133,38 @@ PostgreSQL uses `username` / `password` and Keycloak uses `admin` / `admin` as l
 
 The backend runs on `http://localhost:8080`; Keycloak runs on `http://localhost:9090`.
 
+## Regenerating the API client
+
+The single source of truth for the OpenAPI spec is `SwiftChat-UI/src/openapi/openapi.json`. The typed Angular client under `SwiftChat-UI/src/app/services/` is generated from it — never hand-edit generated files.
+
+1. Start the backend (step 5 above) so springdoc serves the spec at `http://localhost:8080/v3/api-docs`, then capture a fresh copy over the canonical spec:
+
+   ```bash
+   curl -fsS http://localhost:8080/v3/api-docs -o SwiftChat-UI/src/openapi/openapi.json
+   ```
+
+   On Windows (PowerShell):
+
+   ```powershell
+   Invoke-WebRequest http://localhost:8080/v3/api-docs -OutFile SwiftChat-UI/src/openapi/openapi.json
+   ```
+
+2. From `SwiftChat-UI/`, regenerate the client (generator config: `ng-openapi-gen.json`, tool pinned as a devDependency):
+
+   ```bash
+   npm ci
+   npm run generate-api
+   ```
+
+3. Verify:
+
+   ```bash
+   npm test
+   npm run build
+   ```
+
+   Committing the regenerated `src/app/services/**` together with the updated `src/openapi/openapi.json` keeps the spec and client in sync; regeneration from the committed spec must produce no diff.
+
 ## API Overview
 
 | Method | Endpoint | Purpose |
@@ -154,8 +186,7 @@ The backend runs on `http://localhost:8080`; Keycloak runs on `http://localhost:
 ```text
 SwiftChat/
 |-- SwiftChat/        Spring Boot backend
-|-- SwiftChat-UI/     Angular frontend
-|-- api-docs/         Exported OpenAPI document
+|-- SwiftChat-UI/     Angular frontend (canonical OpenAPI spec: SwiftChat-UI/src/openapi/openapi.json)
 |-- docs/screenshots/ Product screenshots
 |-- Media/            Brand assets
 `-- docker-compose.yml
