@@ -48,6 +48,10 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   openMenuMessageId = signal<number | null>(null);
   menuAbove = signal(false);
   deleteCandidate = signal<MessageResponse | null>(null);
+  editingMessageId = signal<number | null>(null);
+  editPending = signal(false);
+  pendingEditMessageId = signal<number | null>(null);
+  editDraft = '';
   recordingState = signal<'idle' | 'recording' | 'paused' | 'limit'>('idle');
   recordingElapsedMs = signal(0);
   readonly recordingBars: number[] = Array.from({length: 36}, (_, i) => 8 + ((i * 5 + 3) % 13));
@@ -68,6 +72,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   socketClient: any = null;
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
   @ViewChild('deleteCancelButton') deleteCancelButton?: ElementRef<HTMLButtonElement>;
+  @ViewChild('editTextarea') editTextarea?: ElementRef<HTMLTextAreaElement>;
   private notificationSubscription: any;
   private typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastTypingSentAt = 0;
@@ -120,6 +125,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   protected chatSelected(chatResponse: ChatResponse) {
+    this.cancelEdit(true);
     this.cancelRecording();
     this.revokeLocalAudioUrls();
     this.lastTypingSentAt = 0;
@@ -204,7 +210,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
       this.closeMessageMenu();
       return;
     }
-    this.menuAbove.set(this.shouldOpenMenuAbove(event));
+    this.menuAbove.set(this.shouldOpenMenuAbove(event, message));
     this.openMenuMessageId.set(message.id);
   }
 
@@ -215,9 +221,117 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   protected onEscape(): void {
     if (this.deleteCandidate()) {
       this.cancelDelete();
+    } else if (this.editingMessageId() != null) {
+      this.cancelEdit();
     } else {
       this.closeMessageMenu();
     }
+  }
+
+  isEditing(message: MessageResponse): boolean {
+    return message.id != null && this.editingMessageId() === message.id;
+  }
+
+  protected startEdit(message: MessageResponse): void {
+    if (message.id == null) {
+      return;
+    }
+    if (this.pendingEditMessageId() === message.id) {
+      return;
+    }
+    this.closeMessageMenu();
+    this.editDraft = message.content ?? '';
+    this.editingMessageId.set(message.id);
+    setTimeout(() => {
+      const textarea = this.editTextarea?.nativeElement;
+      if (textarea) {
+        textarea.focus();
+        textarea.select();
+      }
+    }, 0);
+  }
+
+  private setEditPending(messageId: number | null): void {
+    this.pendingEditMessageId.set(messageId);
+    this.editPending.set(messageId != null);
+  }
+
+  protected isCurrentEditPending(): boolean {
+    const pendingId = this.pendingEditMessageId();
+    return pendingId != null && pendingId === this.editingMessageId();
+  }
+
+  protected cancelEdit(force = false): void {
+    const editingId = this.editingMessageId();
+    if (!force && editingId != null && this.pendingEditMessageId() === editingId) {
+      return;
+    }
+    if (editingId != null && this.pendingEditMessageId() === editingId) {
+      this.setEditPending(null);
+    }
+    this.editingMessageId.set(null);
+    this.editDraft = '';
+  }
+
+  protected onEditKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      this.cancelEdit();
+    } else if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      this.saveEdit();
+    }
+  }
+
+  protected saveEdit(): void {
+    const messageId = this.editingMessageId();
+    if (messageId == null || this.pendingEditMessageId() === messageId) {
+      return;
+    }
+    const draft = this.editDraft;
+    if (!draft.trim()) {
+      return;
+    }
+    const messages = this.chatMessages();
+    const index = messages.findIndex(message => message.id === messageId);
+    if (index < 0) {
+      this.cancelEdit(true);
+      return;
+    }
+    if (draft === messages[index].content) {
+      this.cancelEdit(true);
+      return;
+    }
+    const chatId = this.selectedChat().id;
+    const wasLast = index === messages.length - 1;
+    this.setEditPending(messageId);
+    this.messageService.editMessage({
+      messageId,
+      body: {content: draft}
+    }).subscribe({
+      next: (res) => {
+        if (this.pendingEditMessageId() === messageId) {
+          this.setEditPending(null);
+        }
+        const newContent = res?.content ?? draft;
+        const editedAt = res?.editedAt;
+        this.chatMessages.update(current => current.map(message =>
+          message.id === messageId ? {...message, content: newContent, editedAt} : message
+        ));
+        if (wasLast && chatId && this.selectedChat().id === chatId) {
+          this.selectedChat.update(chat => ({...chat, lastMessage: newContent, lastMessageTime: new Date().toString()}));
+          this.updateChatPreview(chatId, newContent, false);
+        }
+        if (this.editingMessageId() === messageId) {
+          this.cancelEdit(true);
+        }
+      },
+      error: () => {
+        if (this.pendingEditMessageId() === messageId) {
+          this.setEditPending(null);
+        }
+        this.toast.error('Could not edit message. Try again.');
+      }
+    });
   }
 
   protected openDeleteConfirm(message: MessageResponse): void {
@@ -268,7 +382,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     });
   }
 
-  private shouldOpenMenuAbove(event: MouseEvent): boolean {
+  private shouldOpenMenuAbove(event: MouseEvent, message: MessageResponse): boolean {
     const bubble = (event.currentTarget as HTMLElement | null)?.closest('.message-bubble');
     const viewport = this.scrollableDiv?.nativeElement;
     if (!bubble || !viewport) {
@@ -276,7 +390,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     }
     const bubbleRect = bubble.getBoundingClientRect();
     const viewportRect = viewport.getBoundingClientRect();
-    const menuHeight = 60;
+    const menuHeight = message.type === 'TEXT' ? 100 : 60;
     const spaceBelow = viewportRect.bottom - bubbleRect.bottom;
     const spaceAbove = bubbleRect.top - viewportRect.top;
     return spaceBelow < menuHeight + 6 && spaceAbove > spaceBelow;
@@ -691,6 +805,10 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
       this.handleDeletedNotification(notification);
       return;
     }
+    if (notification.type === 'EDIT') {
+      this.handleEditedNotification(notification);
+      return;
+    }
     if ((notification.type === 'MESSAGE' || notification.type === 'IMAGE' || notification.type === 'AUDIO') && notification.chatId) {
       this.clearTyping(notification.chatId);
     }
@@ -743,6 +861,31 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     }
   }
 
+  private handleEditedNotification(notification: Notification): void {
+    const messageId = notification.messageId;
+    if (this.selectedChat()?.id === notification.chatId && messageId != null) {
+      const index = this.chatMessages().findIndex(message => message.id === messageId);
+      if (index < 0) {
+        return;
+      }
+      const wasLast = index === this.chatMessages().length - 1;
+      if (this.editingMessageId() === messageId) {
+        this.cancelEdit(true);
+      }
+      this.chatMessages.update(messages => messages.map(message =>
+        message.id === messageId
+          ? {...message, content: notification.content ?? message.content, editedAt: notification.editedAt}
+          : message
+      ));
+      if (wasLast && notification.content != null) {
+        this.selectedChat.update(chat => ({...chat, lastMessage: notification.content, lastMessageTime: new Date().toString()}));
+        this.updateChatPreview(notification.chatId as string, notification.content, false);
+      }
+    } else {
+      this.getAllChats();
+    }
+  }
+
   private handleDeletedNotification(notification: Notification): void {
     const messageId = notification.messageId;
     if (this.openMenuMessageId() != null && this.openMenuMessageId() === messageId) {
@@ -750,6 +893,9 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     }
     if (this.deleteCandidate()?.id != null && this.deleteCandidate()?.id === messageId) {
       this.cancelDelete();
+    }
+    if (this.editingMessageId() != null && this.editingMessageId() === messageId) {
+      this.cancelEdit(true);
     }
     if (this.selectedChat()?.id === notification.chatId && messageId != null) {
       const existed = this.chatMessages().some(message => message.id === messageId);

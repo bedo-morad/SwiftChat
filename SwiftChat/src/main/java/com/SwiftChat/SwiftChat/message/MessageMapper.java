@@ -14,6 +14,7 @@ public class MessageMapper {
                 .recipientId(message.getRecipientId())
                 .state(message.getState())
                 .createdAt(message.getCreatedDate())
+                .editedAt(message.getEditedAt())
                 .media(message.getType() == MessageType.AUDIO
                         ? null
                         : FileUtils.readFileFromLocation(message.getMediaFilePath()))

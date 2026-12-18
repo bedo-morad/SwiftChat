@@ -94,13 +94,110 @@
     color: var(--swift-danger);
   }
 
-  &:hover {
+  &.delete-item:hover {
     background: rgba(255, 107, 114, 0.12);
+  }
+
+  &.edit-item:hover {
+    background: rgba(255, 255, 255, 0.08);
   }
 
   &:focus-visible {
     outline: none;
     box-shadow: var(--swift-focus-ring);
+  }
+}
+
+.message-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--swift-border-strong);
+}
+
+.message-edited {
+  color: var(--swift-text-muted);
+}
+
+.message-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 340px;
+  max-width: 100%;
+  min-width: min(340px, 100%);
+  padding: 10px;
+  border: 1px solid var(--swift-primary);
+  border-radius: 8px;
+  background: #171a18;
+
+  &:focus-within {
+    box-shadow: var(--swift-focus-ring);
+  }
+}
+
+.message-editor-label {
+  color: var(--swift-primary-bright);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.message-editor-input {
+  width: 100%;
+  min-height: 64px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+  background: #0b0d0c;
+  color: var(--swift-text);
+  font: inherit;
+  field-sizing: content;
+
+  &::placeholder {
+    color: var(--swift-text-muted);
+  }
+}
+
+.message-editor-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.message-editor-cancel,
+.message-editor-save {
+  padding: 7px 14px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--swift-focus-ring);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.message-editor-cancel {
+  border: 1px solid var(--swift-border-strong);
+  background: transparent;
+  color: var(--swift-text);
+}
+
+.message-editor-save {
+  border: 0;
+  background: var(--swift-primary);
+  color: #07110b;
+  font-weight: 700;
+
+  &:disabled {
+    background: #3a3f3c;
+    color: var(--swift-text-muted);
   }
 }
 

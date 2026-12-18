@@ -51,6 +51,24 @@ class MessageMapperTest {
     }
 
     @Test
+    void editedAtIsMapped() {
+        Message message = messageWith(MessageType.TEXT, null);
+        java.time.LocalDateTime editedAt = java.time.LocalDateTime.of(2026, 1, 2, 11, 30);
+        message.setEditedAt(editedAt);
+
+        MessageResponse response = mapper.toMessageResponse(message);
+
+        assertThat(response.getEditedAt()).isEqualTo(editedAt);
+    }
+
+    @Test
+    void uneditedMessagesHaveNullEditedAt() {
+        MessageResponse response = mapper.toMessageResponse(messageWith(MessageType.TEXT, null));
+
+        assertThat(response.getEditedAt()).isNull();
+    }
+
+    @Test
     void textMessagesWithoutPathKeepEmptyMedia() {
         MessageResponse response = mapper.toMessageResponse(messageWith(MessageType.TEXT, null));
 

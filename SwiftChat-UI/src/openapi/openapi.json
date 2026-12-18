@@ -224,6 +224,69 @@
         }
       }
     },
+    "/api/v1/messages/{messageId}": {
+      "delete": {
+        "tags": [
+          "Message"
+        ],
+        "operationId": "deleteMessage",
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Message"
+        ],
+        "operationId": "editMessage",
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditMessageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users": {
       "get": {
         "tags": [
@@ -308,30 +371,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/v1/messages/{messageId}": {
-      "delete": {
-        "tags": [
-          "Message"
-        ],
-        "operationId": "deleteMessage",
-        "parameters": [
-          {
-            "name": "messageId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
           }
         }
       }
@@ -421,6 +460,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "editedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "media": {
             "type": "string",
             "format": "byte"
@@ -434,6 +477,18 @@
             "type": "string"
           }
         }
+      },
+      "EditMessageRequest": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "content"
+        ]
       },
       "UserResponse": {
         "type": "object",
@@ -462,6 +517,9 @@
       "ChatResponse": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -488,9 +546,6 @@
               "null"
             ],
             "format": "date-time"
-          },
-          "id": {
-            "type": "string"
           },
           "recipientOnline": {
             "type": "boolean"

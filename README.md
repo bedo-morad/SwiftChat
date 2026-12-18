@@ -145,6 +145,7 @@ The backend runs on `http://localhost:8080`; Keycloak runs on `http://localhost:
 | `POST` | `/api/v1/messages` | Persist a message |
 | `POST` | `/api/v1/messages/upload-media?chatId={chatId}` | Upload and persist an image message; `chatId` is a query parameter and `file` is a multipart form field |
 | `PATCH` | `/api/v1/messages` | Mark received chat messages as seen |
+| `PATCH` | `/api/v1/messages/{messageId}` | Edit a text message sent by the authenticated user; JSON body `{ "content": "..." }`, returns the updated message with `editedAt`, or a uniform `404` for a missing message or a non-sender |
 | `DELETE` | `/api/v1/messages/{messageId}` | Delete a message sent by the authenticated user for everyone; returns `204`, or a uniform `404` for a missing message or a non-sender |
 | SockJS/STOMP | `/ws` | Establish the real-time notification channel |
 

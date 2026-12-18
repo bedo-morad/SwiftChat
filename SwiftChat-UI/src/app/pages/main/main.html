@@ -49,7 +49,20 @@
           @for (message of chatMessages(); track message.id ?? $index) {
             <article class="message-row" [class.self-message]="isSelfMessage(message)" [attr.data-message-id]="message.id">
               <div class="message-bubble" [class.has-open-menu]="isMenuFor(message)">
-                @if (message.type === 'TEXT') {
+                @if (isEditing(message)) {
+                  <div class="message-editor" (click)="$event.stopPropagation()">
+                    <span class="message-editor-label">EDITING</span>
+                    <textarea #editTextarea class="message-editor-input" aria-label="Edit message"
+                              placeholder="Edit message…" [(ngModel)]="editDraft"
+                              (keydown)="onEditKeyDown($event)"></textarea>
+                    <div class="message-editor-footer">
+                      <button class="message-editor-cancel" type="button" (click)="cancelEdit()"
+                              [disabled]="isCurrentEditPending()">Cancel</button>
+                      <button class="message-editor-save" type="button" (click)="saveEdit()"
+                              [disabled]="!editDraft.trim() || isCurrentEditPending()">Save</button>
+                    </div>
+                  </div>
+                } @else if (message.type === 'TEXT') {
                   <span class="message-content">{{ message.content }}</span>
                 } @else if (message.type === 'AUDIO') {
                   <app-voice-bubble [message]="message" [localUrl]="localAudioUrl(message)"
@@ -58,7 +71,11 @@
                   <img class="message-media" [src]="'data:image/jpg;base64,' + message.media"
                        alt="Shared attachment">
                 }
+                @if (!isEditing(message)) {
                 <footer class="message-meta">
+                  @if (message.editedAt) {
+                    <span class="message-edited">edited ·</span>
+                  }
                   @if (isSelfMessage(message) && message.id != null) {
                     <button class="message-menu-trigger" type="button" aria-label="Message actions"
                             aria-haspopup="menu" [attr.aria-expanded]="isMenuFor(message)"
@@ -76,9 +93,17 @@
                     </span>
                   }
                 </footer>
+                }
                 @if (isMenuFor(message)) {
                   <div class="message-menu" [class.menu-above]="menuAbove()" role="menu" aria-label="Message actions"
                        (click)="$event.stopPropagation()">
+                    @if (message.type === 'TEXT') {
+                      <button class="message-menu-item edit-item" type="button" role="menuitem"
+                              (click)="startEdit(message)">
+                        <i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit</span>
+                      </button>
+                      <div class="message-menu-divider" aria-hidden="true"></div>
+                    }
                     <button class="message-menu-item delete-item" type="button" role="menuitem"
                             (click)="openDeleteConfirm(message)">
                       <i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>Delete</span>

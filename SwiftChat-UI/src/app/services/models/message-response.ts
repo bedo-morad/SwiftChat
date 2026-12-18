@@ -4,6 +4,7 @@
 export interface MessageResponse {
   content?: string;
   createdAt?: string;
+  editedAt?: string;
   id?: number;
   media?: string;
   recipientId?: string;

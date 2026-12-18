@@ -7,5 +7,6 @@ public enum NotificationType {
     AUDIO,
     VIDEO,
     TYPING,
-    DELETED
+    DELETED,
+    EDIT
 }

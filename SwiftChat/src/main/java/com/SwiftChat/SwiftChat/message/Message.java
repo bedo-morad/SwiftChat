@@ -8,6 +8,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDateTime;
+
 @Getter
 @Setter
 @AllArgsConstructor
@@ -42,4 +44,5 @@ public class Message extends BaseAuditingEntity {
     @Column(name = "recipient_id",nullable = false)
     private String recipientId;
     private String mediaFilePath;
+    private LocalDateTime editedAt;
 }

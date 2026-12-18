@@ -12,6 +12,8 @@ import { StrictHttpResponse } from '../strict-http-response';
 
 import { deleteMessage } from '../fn/message/delete-message';
 import { DeleteMessage$Params } from '../fn/message/delete-message';
+import { editMessage } from '../fn/message/edit-message';
+import { EditMessage$Params } from '../fn/message/edit-message';
 import { getMessageMedia } from '../fn/message/get-message-media';
 import { GetMessageMedia$Params } from '../fn/message/get-message-media';
 import { getMessagesByChatId } from '../fn/message/get-messages-by-chat-id';
@@ -111,6 +113,60 @@ export class MessageService extends BaseService {
     );
   }
 
+  /** Path part for operation `deleteMessage()` */
+  static readonly DeleteMessagePath = '/api/v1/messages/{messageId}';
+
+  /**
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `deleteMessage()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  deleteMessage$Response(params: DeleteMessage$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = deleteMessage(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `deleteMessage$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  deleteMessage(params: DeleteMessage$Params, context?: HttpContext): Observable<void> {
+    const resp = this.deleteMessage$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `editMessage()` */
+  static readonly EditMessagePath = '/api/v1/messages/{messageId}';
+
+  /**
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `editMessage()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  editMessage$Response(params: EditMessage$Params, context?: HttpContext): Observable<StrictHttpResponse<MessageResponse>> {
+    const obs = editMessage(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `editMessage$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  editMessage(params: EditMessage$Params, context?: HttpContext): Observable<MessageResponse> {
+    const resp = this.editMessage$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<MessageResponse>): MessageResponse => r.body)
+    );
+  }
+
   /** Path part for operation `getMessageMedia()` */
   static readonly GetMessageMediaPath = '/api/v1/messages/{messageId}/media';
 
@@ -162,33 +218,6 @@ export class MessageService extends BaseService {
     const resp = this.getMessagesByChatId$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Array<MessageResponse>>): Array<MessageResponse> => r.body)
-    );
-  }
-
-  /** Path part for operation `deleteMessage()` */
-  static readonly DeleteMessagePath = '/api/v1/messages/{messageId}';
-
-  /**
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `deleteMessage()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  deleteMessage$Response(params: DeleteMessage$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = deleteMessage(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `deleteMessage$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  deleteMessage(params: DeleteMessage$Params, context?: HttpContext): Observable<void> {
-    const resp = this.deleteMessage$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 

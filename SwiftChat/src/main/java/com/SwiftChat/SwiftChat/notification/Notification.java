@@ -3,6 +3,8 @@ package com.SwiftChat.SwiftChat.notification;
 import com.SwiftChat.SwiftChat.message.MessageType;
 import lombok.*;
 
+import java.time.LocalDateTime;
+
 @Getter
 @Setter
 @AllArgsConstructor
@@ -19,4 +21,5 @@ public class Notification {
     private MessageType messageType;
     private NotificationType type;
     private byte[] media;
+    private LocalDateTime editedAt;
 }

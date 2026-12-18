@@ -18,6 +18,7 @@ public class MessageResponse {
     private String senderId;
     private String recipientId;
     private LocalDateTime createdAt;
+    private LocalDateTime editedAt;
     private byte[] media;
 
 }
