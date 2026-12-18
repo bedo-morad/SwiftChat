@@ -28,7 +28,7 @@ ng generate --help
 
 ## API client
 
-The typed client in `src/app/services/` is manually maintained. There is no command or workflow to produce or update it (#22). Backend API changes are not reflected in the client automatically: developers must manually edit the client files to match. Keep the archived OpenAPI snapshot at `../api-docs/SwiftChat-api-docs.json` consistent manually if it is updated.
+The typed client in `src/app/services/` is manually maintained. There is no command or workflow to produce or update it (#22). Backend API changes are not reflected in the client automatically: developers must manually edit the client files to match. The current OpenAPI spec can be obtained from a running backend's springdoc (`/v3/api-docs`) whenever needed; no spec snapshot is committed.
 
 ## Building
 

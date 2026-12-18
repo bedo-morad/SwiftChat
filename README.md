@@ -135,7 +135,7 @@ The backend runs on `http://localhost:8080`; Keycloak runs on `http://localhost:
 
 ## API client
 
-The typed Angular client under `SwiftChat-UI/src/app/services/` is manually maintained. There is no command or workflow to produce or update it (#22). Backend API changes are not reflected in the client automatically: developers must manually edit the client files to match. Keep the archived OpenAPI snapshot at `api-docs/SwiftChat-api-docs.json` consistent manually if it is updated.
+The typed Angular client under `SwiftChat-UI/src/app/services/` is manually maintained. There is no command or workflow to produce or update it (#22). Backend API changes are not reflected in the client automatically: developers must manually edit the client files to match. The current OpenAPI spec can be obtained from a running backend's springdoc (`/v3/api-docs`) whenever needed; no spec snapshot is committed.
 
 ## API Overview
 
@@ -159,7 +159,6 @@ The typed Angular client under `SwiftChat-UI/src/app/services/` is manually main
 SwiftChat/
 |-- SwiftChat/        Spring Boot backend
 |-- SwiftChat-UI/     Angular frontend
-|-- api-docs/         Archived OpenAPI snapshot (single copy)
 |-- docs/screenshots/ Product screenshots
 |-- Media/            Brand assets
 `-- docker-compose.yml
