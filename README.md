@@ -45,7 +45,7 @@ flowchart LR
     DB[(PostgreSQL)]
     Files[(Local media storage)]
     Spec[springdoc OpenAPI]
-    Client[ng-openapi-gen Angular services/models]
+    Client[Angular services/models]
 
     Browser -->|Authenticate| Keycloak
     Keycloak -->|User Synchronization| API
@@ -56,7 +56,7 @@ flowchart LR
     API -->|JPA| DB
     API -->|Multipart media| Files
     API -->|Expose locally| Spec
-    Spec -->|ng-openapi-gen| Client
+    Spec --> Client
     Client --> Browser
 ```
 
@@ -69,7 +69,7 @@ flowchart LR
 - Chat responses derive unread counts from messages addressed to the current user with `SENT` state; messages transition to `SEEN` through the API.
 - Favorites are stored per user in a `chat_favorite` join row with a unique `(user_id, chat_id)` constraint, and `ChatResponse.favoritedAt` is derived for the calling user.
 - Multipart image uploads are stored under per-user directories on the local filesystem.
-- `springdoc-openapi` exposes local Swagger/OpenAPI, and `ng-openapi-gen` generated the checked-in Angular services and models.
+- `springdoc-openapi` exposes local Swagger/OpenAPI; the Angular services and models under `SwiftChat-UI/src/app/services/` are maintained manually (#22; see "API client" below).
 
 ## Features
 
@@ -85,7 +85,7 @@ flowchart LR
 
 | Area | Technology |
 | --- | --- |
-| Frontend | Angular 22, TypeScript 6, Bootstrap, SockJS/STOMP, Keycloak JS, openapi-gen |
+| Frontend | Angular 22, TypeScript 6, Bootstrap, SockJS/STOMP, Keycloak JS |
 | Backend | Java 17, Spring Boot 4.1, Spring MVC, Spring Security OAuth2 resource server, Spring Data JPA, Spring WebSocket, springdoc-openapi |
 | Data and infrastructure | PostgreSQL, Keycloak 26, Docker Compose, local filesystem media storage |
 
@@ -133,6 +133,10 @@ PostgreSQL uses `username` / `password` and Keycloak uses `admin` / `admin` as l
 
 The backend runs on `http://localhost:8080`; Keycloak runs on `http://localhost:9090`.
 
+## API client
+
+The typed Angular client under `SwiftChat-UI/src/app/services/` is manually maintained. There is no command or workflow to produce or update it (#22). Backend API changes are not reflected in the client automatically: developers must manually edit the client files to match. The current OpenAPI spec can be obtained from a running backend's springdoc (`/v3/api-docs`) whenever needed; no spec snapshot is committed.
+
 ## API Overview
 
 | Method | Endpoint | Purpose |
@@ -155,7 +159,6 @@ The backend runs on `http://localhost:8080`; Keycloak runs on `http://localhost:
 SwiftChat/
 |-- SwiftChat/        Spring Boot backend
 |-- SwiftChat-UI/     Angular frontend
-|-- api-docs/         Exported OpenAPI document
 |-- docs/screenshots/ Product screenshots
 |-- Media/            Brand assets
 `-- docker-compose.yml

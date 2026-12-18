@@ -6,8 +6,7 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test",
-    "api-gen": "ng-openapi-gen --input ./src/openapi/openapi.json --output ./src/app/services --services true --promises false"
+    "test": "ng test"
   },
   "private": true,
   "packageManager": "npm@11.17.0",
@@ -24,7 +23,6 @@
     "@ngxpert/hot-toast": "^7.0.0",
     "bootstrap": "^5.3.8",
     "keycloak-js": "^26.2.4",
-    "ng-openapi-gen": "^1.0.5",
     "ngx-quill": "^31.0.1",
     "quill": "^2.0.3",
     "rxjs": "~7.8.0",
