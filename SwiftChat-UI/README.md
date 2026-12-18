@@ -26,16 +26,9 @@ For a complete list of available schematics (such as `components`, `directives`,
 ng generate --help
 ```
 
-## Regenerating the API client
+## Generated API client
 
-The canonical OpenAPI spec is `src/openapi/openapi.json` (the only copy). With the backend running locally (springdoc at `http://localhost:8080/v3/api-docs`), capture a fresh spec and regenerate the typed client in `src/app/services/`:
-
-```bash
-curl -fsS http://localhost:8080/v3/api-docs -o src/openapi/openapi.json
-npm run generate-api
-```
-
-Generation uses the committed `ng-openapi-gen.json` config and the pinned `ng-openapi-gen` devDependency. Do not hand-edit generated files under `src/app/services/`.
+The typed client in `src/app/services/` is committed as-is. The client regeneration tooling was removed (#22); introducing a regeneration workflow is out of scope. The single archived OpenAPI snapshot is `../api-docs/SwiftChat-api-docs.json`.
 
 ## Building
 
