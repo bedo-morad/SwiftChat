@@ -28,7 +28,7 @@ ng generate --help
 
 ## Generated API client
 
-The typed client in `src/app/services/` is committed as-is. The client regeneration tooling was removed (#22); introducing a regeneration workflow is out of scope. The single archived OpenAPI snapshot is `../api-docs/SwiftChat-api-docs.json`.
+The typed client in `src/app/services/` was generated using `ng-openapi-gen` from the OpenAPI spec. That generator (package and `api-gen` command) has now been removed (#22), and there is no generation command or workflow in this repo — no regeneration happens anymore. Consequently, future backend API changes (added, removed, or changed endpoints or models) will not be reflected in the client automatically: developers must manually edit the generated client files to match. Despite the historical `DO NOT EDIT` headers in those files, manual edits are now necessary and expected when the API changes. Keep the archived OpenAPI snapshot at `../api-docs/SwiftChat-api-docs.json` consistent manually if it is updated.
 
 ## Building
 

@@ -69,7 +69,7 @@ flowchart LR
 - Chat responses derive unread counts from messages addressed to the current user with `SENT` state; messages transition to `SEEN` through the API.
 - Favorites are stored per user in a `chat_favorite` join row with a unique `(user_id, chat_id)` constraint, and `ChatResponse.favoritedAt` is derived for the calling user.
 - Multipart image uploads are stored under per-user directories on the local filesystem.
-- `springdoc-openapi` exposes local Swagger/OpenAPI; the Angular services and models under `SwiftChat-UI/src/app/services/` are committed as-is (see "Generated API client" below).
+- `springdoc-openapi` exposes local Swagger/OpenAPI; the Angular services and models under `SwiftChat-UI/src/app/services/` are maintained manually since the generator was removed (#22; see "Generated API client" below).
 
 ## Features
 
@@ -135,7 +135,7 @@ The backend runs on `http://localhost:8080`; Keycloak runs on `http://localhost:
 
 ## Generated API client
 
-The typed Angular client under `SwiftChat-UI/src/app/services/` is committed as-is. The client regeneration tooling was removed (#22); introducing a regeneration workflow is out of scope. The single archived OpenAPI snapshot is `api-docs/SwiftChat-api-docs.json`.
+The typed Angular client under `SwiftChat-UI/src/app/services/` was generated using `ng-openapi-gen` from the OpenAPI spec. That generator (package and `api-gen` command) has now been removed (#22), and there is no generation command or workflow in this repo — no regeneration happens anymore. Consequently, future backend API changes (added, removed, or changed endpoints or models) will not be reflected in the client automatically: developers must manually edit the generated client files to match. Despite the historical `DO NOT EDIT` headers in those files, manual edits are now necessary and expected when the API changes. Keep the archived OpenAPI snapshot at `api-docs/SwiftChat-api-docs.json` consistent manually if it is updated.
 
 ## API Overview
 
