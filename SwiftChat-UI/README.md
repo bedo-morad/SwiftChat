@@ -1,6 +1,6 @@
 # SwiftChatUI
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.1.3.
+This project uses [Angular CLI](https://github.com/angular/angular-cli) version 22.1.3.
 
 ## Development server
 
@@ -26,9 +26,9 @@ For a complete list of available schematics (such as `components`, `directives`,
 ng generate --help
 ```
 
-## Generated API client
+## API client
 
-The typed client in `src/app/services/` was generated using `ng-openapi-gen` from the OpenAPI spec. That generator (package and `api-gen` command) has now been removed (#22), and there is no generation command or workflow in this repo — no regeneration happens anymore. Consequently, future backend API changes (added, removed, or changed endpoints or models) will not be reflected in the client automatically: developers must manually edit the generated client files to match. Despite the historical `DO NOT EDIT` headers in those files, manual edits are now necessary and expected when the API changes. Keep the archived OpenAPI snapshot at `../api-docs/SwiftChat-api-docs.json` consistent manually if it is updated.
+The typed client in `src/app/services/` is manually maintained. There is no command or workflow to produce or update it (#22). Backend API changes are not reflected in the client automatically: developers must manually edit the client files to match. Keep the archived OpenAPI snapshot at `../api-docs/SwiftChat-api-docs.json` consistent manually if it is updated.
 
 ## Building
 
