@@ -85,7 +85,6 @@ export class ChatList {
 
   protected selectContact(contact: UserResponse) {
     this.chatService.createChat({
-      "senderId": this.keycloakService.userId as string,
       "recipientId": contact.id as string
     }).subscribe({
       next: (res) => {

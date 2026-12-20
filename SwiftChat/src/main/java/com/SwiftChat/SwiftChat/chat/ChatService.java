@@ -41,7 +41,8 @@ public class ChatService {
                 .toList();
     }
 
-    public String createChat(String senderId, String recipientId) {
+    public String createChat(Authentication currentUser, String recipientId) {
+        final String senderId = currentUser.getName();
         Optional<Chat> existingChat = chatRepository.findChatBySenderIdAndRecipientId(senderId, recipientId);
         if (existingChat.isPresent()) {
             return existingChat.get().getId();

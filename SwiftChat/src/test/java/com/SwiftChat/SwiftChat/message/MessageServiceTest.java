@@ -295,7 +295,7 @@ class MessageServiceTest {
                 .chatId("chat-1").senderId("sender-1").recipientId("recipient-1")
                 .content("hello").messageType(MessageType.TEXT).build();
 
-        MessageResponse response = messageService.saveMessage(request);
+        MessageResponse response = messageService.saveMessage(request, senderAuth);
 
         assertThat(response.getId()).isEqualTo(42L);
         ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
@@ -313,7 +313,7 @@ class MessageServiceTest {
 
         TransactionSynchronizationManager.initSynchronization();
         try {
-            messageService.saveMessage(request);
+            messageService.saveMessage(request, senderAuth);
 
             var synchronizations = TransactionSynchronizationManager.getSynchronizations();
             assertThat(synchronizations).hasSize(1);
@@ -328,6 +328,132 @@ class MessageServiceTest {
         verify(notificationService).sendNotification(eq("recipient-1"), captor.capture());
         assertThat(captor.getValue().getType()).isEqualTo(NotificationType.MESSAGE);
         assertThat(captor.getValue().getMessageId()).isEqualTo(42L);
+    }
+
+    @Test
+    void saveMessageIgnoresBodySenderAndRecipientAndDerivesFromAuthAndChat() {
+        stubMapperWithId();
+        MessageRequest request = MessageRequest.builder()
+                .chatId("chat-1").senderId("recipient-1").recipientId("outsider-1")
+                .content("hello").messageType(MessageType.TEXT).build();
+
+        messageService.saveMessage(request, senderAuth);
+
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(messageRepository).save(messageCaptor.capture());
+        assertThat(messageCaptor.getValue().getSenderId()).isEqualTo("sender-1");
+        assertThat(messageCaptor.getValue().getRecipientId()).isEqualTo("recipient-1");
+        verify(notificationService).sendNotification(eq("recipient-1"), any(Notification.class));
+    }
+
+    @Test
+    void saveMessageByRecipientDerivesOtherParticipantAsRecipient() {
+        stubMapperWithId();
+        MessageRequest request = MessageRequest.builder()
+                .chatId("chat-1").senderId("outsider-1").recipientId("outsider-1")
+                .content("hello").messageType(MessageType.TEXT).build();
+
+        messageService.saveMessage(request, authFor("recipient-1"));
+
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(messageRepository).save(messageCaptor.capture());
+        assertThat(messageCaptor.getValue().getSenderId()).isEqualTo("recipient-1");
+        assertThat(messageCaptor.getValue().getRecipientId()).isEqualTo("sender-1");
+    }
+
+    @Test
+    void saveMessageRejectsNonParticipantWith404() {
+        MessageRequest request = MessageRequest.builder()
+                .chatId("chat-1").senderId("outsider-1").recipientId("recipient-1")
+                .content("hello").messageType(MessageType.TEXT).build();
+
+        assertThatThrownBy(() -> messageService.saveMessage(request, authFor("outsider-1")))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+        verify(messageRepository, never()).save(any(Message.class));
+        verify(notificationService, never()).sendNotification(anyString(), any());
+    }
+
+    @Test
+    void saveMessageMissingChatGets404() {
+        when(chatRepository.findById("missing-chat")).thenReturn(Optional.empty());
+        MessageRequest request = MessageRequest.builder()
+                .chatId("missing-chat").senderId("sender-1").recipientId("recipient-1")
+                .content("hello").messageType(MessageType.TEXT).build();
+
+        assertThatThrownBy(() -> messageService.saveMessage(request, senderAuth))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+        verify(messageRepository, never()).save(any(Message.class));
+    }
+
+    @Test
+    void findChatMessagesReturnsHistoryToParticipant() {
+        Message message = new Message();
+        message.setId(5L);
+        when(messageRepository.findMessagesByChatId("chat-1")).thenReturn(java.util.List.of(message));
+        when(messageMapper.toMessageResponse(message)).thenReturn(MessageResponse.builder().id(5L).build());
+
+        assertThat(messageService.findChatMessages("chat-1", senderAuth))
+                .extracting(MessageResponse::getId).containsExactly(5L);
+    }
+
+    @Test
+    void findChatMessagesRejectsNonParticipantWith404() {
+        assertThatThrownBy(() -> messageService.findChatMessages("chat-1", authFor("outsider-1")))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+        verify(messageRepository, never()).findMessagesByChatId(anyString());
+    }
+
+    @Test
+    void findChatMessagesMissingChatGets404() {
+        when(chatRepository.findById("missing-chat")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> messageService.findChatMessages("missing-chat", senderAuth))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+        verify(messageRepository, never()).findMessagesByChatId(anyString());
+    }
+
+    @Test
+    void setMessagesToSeenByParticipantMarksSeenAndNotifiesOtherParty() {
+        messageService.setMessagesToSeen("chat-1", senderAuth);
+
+        verify(messageRepository).setMessagesToSeenByChat("chat-1", MessageState.SEEN, "sender-1");
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq("recipient-1"), captor.capture());
+        Notification notification = captor.getValue();
+        assertThat(notification.getType()).isEqualTo(NotificationType.SEEN);
+        assertThat(notification.getChatId()).isEqualTo("chat-1");
+        assertThat(notification.getSenderId()).isEqualTo("sender-1");
+        assertThat(notification.getRecipientId()).isEqualTo("recipient-1");
+    }
+
+    @Test
+    void setMessagesToSeenRejectsNonParticipantWith404() {
+        assertThatThrownBy(() -> messageService.setMessagesToSeen("chat-1", authFor("outsider-1")))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+        verify(messageRepository, never()).setMessagesToSeenByChat(anyString(), any(), anyString());
+        verify(notificationService, never()).sendNotification(anyString(), any());
+    }
+
+    @Test
+    void setMessagesToSeenMissingChatGets404() {
+        when(chatRepository.findById("missing-chat")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> messageService.setMessagesToSeen("missing-chat", senderAuth))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+        verify(messageRepository, never()).setMessagesToSeenByChat(anyString(), any(), anyString());
+        verify(notificationService, never()).sendNotification(anyString(), any());
     }
 
     @Test

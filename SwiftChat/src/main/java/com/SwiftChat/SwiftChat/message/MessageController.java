@@ -28,8 +28,8 @@ public class MessageController {
     @ApiResponse(responseCode = "201", description = "Created",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = MessageResponse.class)))
-    public ResponseEntity<MessageResponse> saveMessage(@RequestBody MessageRequest message) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(messageService.saveMessage(message));
+    public ResponseEntity<MessageResponse> saveMessage(@RequestBody MessageRequest message, Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(messageService.saveMessage(message, authentication));
     }
 
     @PostMapping(value = "/upload-media",consumes = "multipart/form-data")
@@ -78,9 +78,10 @@ public class MessageController {
 
     @GetMapping("/chat/{chatId}")
     public ResponseEntity<List<MessageResponse>> getMessagesByChatId(
-            @PathVariable("chatId") String chatId
+            @PathVariable("chatId") String chatId,
+            Authentication authentication
     ) {
-        return ResponseEntity.ok(messageService.findChatMessages(chatId));
+        return ResponseEntity.ok(messageService.findChatMessages(chatId, authentication));
     }
 
     @GetMapping(value = "/{messageId}/media", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)

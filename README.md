@@ -143,7 +143,7 @@ The typed Angular client under `SwiftChat-UI/src/app/services/` is manually main
 | --- | --- | --- |
 | `GET` | `/api/v1/users` | List users except the authenticated user |
 | `GET` | `/api/v1/chats` | List the authenticated user's chats |
-| `POST` | `/api/v1/chats?senderId={senderId}&recipientId={recipientId}` | Create or retrieve a one-to-one chat; `senderId` and `recipientId` are query parameters |
+| `POST` | `/api/v1/chats?recipientId={recipientId}` | Create or retrieve a one-to-one chat; the sender is the authenticated user and `recipientId` is a query parameter |
 | `PUT` | `/api/v1/chats/{chatId}/favorite` | Set or clear the authenticated user's favorite for a chat; JSON body `{ "favorite": true|false }` |
 | `GET` | `/api/v1/messages/chat/{chatId}` | Retrieve a chat's message history |
 | `POST` | `/api/v1/messages` | Persist a message |

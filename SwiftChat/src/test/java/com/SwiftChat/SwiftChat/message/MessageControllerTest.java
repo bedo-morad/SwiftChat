@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -161,7 +162,7 @@ class MessageControllerTest {
     @Test
     @WithMockUser(username = "sender-1")
     void saveMessageReturns201WithCreatedMessageId() throws Exception {
-        when(messageService.saveMessage(any(MessageRequest.class))).thenReturn(
+        when(messageService.saveMessage(any(MessageRequest.class), any(Authentication.class))).thenReturn(
                 MessageResponse.builder().id(42L).content("hello").type(MessageType.TEXT).build());
 
         mockMvc.perform(post("/api/v1/messages").with(user("sender-1"))
@@ -170,6 +171,29 @@ class MessageControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(APPLICATION_JSON))
                 .andExpect(jsonPath("$.id").value(42));
+    }
+
+    @Test
+    @WithMockUser(username = "sender-1")
+    void getMessagesByChatIdReturns200AndDelegatesWithAuthentication() throws Exception {
+        when(messageService.findChatMessages(eq("chat-1"), any(Authentication.class))).thenReturn(
+                java.util.List.of(MessageResponse.builder().id(42L).content("hello").type(MessageType.TEXT).build()));
+
+        mockMvc.perform(get("/api/v1/messages/chat/{chatId}", "chat-1").with(user("sender-1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(42));
+
+        verify(messageService).findChatMessages(eq("chat-1"), any(Authentication.class));
+    }
+
+    @Test
+    @WithMockUser(username = "outsider-1")
+    void getMessagesByChatIdReturns404WhenServiceRejects() throws Exception {
+        when(messageService.findChatMessages(eq("chat-1"), any(Authentication.class)))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Chat not found"));
+
+        mockMvc.perform(get("/api/v1/messages/chat/{chatId}", "chat-1").with(user("outsider-1")))
+                .andExpect(status().isNotFound());
     }
 
     @Test

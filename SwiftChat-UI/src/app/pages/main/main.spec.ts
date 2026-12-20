@@ -201,6 +201,7 @@ describe('Main', () => {
 
     expect(component.selectedChat().favoritedAt).toBe('2026-01-01T10:00:00');
     expect(favoriteStar(root).getAttribute('aria-pressed')).toBe('true');
+    expect(chatService.createChat).toHaveBeenCalledWith({ recipientId: 'user-3' });
   });
 
   it('marks the open chat as a favorite and updates the list row', () => {
