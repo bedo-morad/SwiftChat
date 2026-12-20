@@ -7,7 +7,6 @@ import com.SwiftChat.SwiftChat.file.FileUtils;
 import com.SwiftChat.SwiftChat.notification.Notification;
 import com.SwiftChat.SwiftChat.notification.NotificationService;
 import com.SwiftChat.SwiftChat.notification.NotificationType;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -75,8 +74,7 @@ public class MessageService {
 
     @Transactional
     public void setMessagesToSeen(String chatId, Authentication authentication) {
-        Chat chat = chatRepository.findById(chatId)
-                .orElseThrow(() -> new EntityNotFoundException("Chat with id " + chatId + " not found"));
+        Chat chat = requireParticipantChat(chatId, authentication);
         final String recipientId = getRecipientId(chat, authentication);
         messageRepository.setMessagesToSeenByChat(chat.getId(), MessageState.SEEN, authentication.getName());
         Notification notification = notificationBuilder(NotificationType.SEEN, chat.getId(), null,
@@ -87,12 +85,7 @@ public class MessageService {
 
     @Transactional
     public MessageResponse uploadMessageMedia(String chatId, MultipartFile file, MessageType messageType, Authentication authentication) {
-        Chat chat = chatRepository.findById(chatId)
-                .orElseThrow(() -> new EntityNotFoundException("Chat with id " + chatId + " not found"));
-        String userId = authentication.getName();
-        if (!userId.equals(chat.getSender().getId()) && !userId.equals(chat.getRecipient().getId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Chat not found");
-        }
+        Chat chat = requireParticipantChat(chatId, authentication);
         final String senderId = getSenderId(chat, authentication);
         final String recipientId = getRecipientId(chat, authentication);
 

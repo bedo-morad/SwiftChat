@@ -421,6 +421,42 @@ class MessageServiceTest {
     }
 
     @Test
+    void setMessagesToSeenByParticipantMarksSeenAndNotifiesOtherParty() {
+        messageService.setMessagesToSeen("chat-1", senderAuth);
+
+        verify(messageRepository).setMessagesToSeenByChat("chat-1", MessageState.SEEN, "sender-1");
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq("recipient-1"), captor.capture());
+        Notification notification = captor.getValue();
+        assertThat(notification.getType()).isEqualTo(NotificationType.SEEN);
+        assertThat(notification.getChatId()).isEqualTo("chat-1");
+        assertThat(notification.getSenderId()).isEqualTo("sender-1");
+        assertThat(notification.getRecipientId()).isEqualTo("recipient-1");
+    }
+
+    @Test
+    void setMessagesToSeenRejectsNonParticipantWith404() {
+        assertThatThrownBy(() -> messageService.setMessagesToSeen("chat-1", authFor("outsider-1")))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+        verify(messageRepository, never()).setMessagesToSeenByChat(anyString(), any(), anyString());
+        verify(notificationService, never()).sendNotification(anyString(), any());
+    }
+
+    @Test
+    void setMessagesToSeenMissingChatGets404() {
+        when(chatRepository.findById("missing-chat")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> messageService.setMessagesToSeen("missing-chat", senderAuth))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+        verify(messageRepository, never()).setMessagesToSeenByChat(anyString(), any(), anyString());
+        verify(notificationService, never()).sendNotification(anyString(), any());
+    }
+
+    @Test
     void uploadMessageMediaReturnsCreatedMessageWithId() {
         stubMapperWithId();
         when(fileService.saveFile(any(), eq("sender-1"))).thenReturn("/tmp/image.jpg");
