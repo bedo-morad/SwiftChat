@@ -18,10 +18,10 @@ public class ChatController {
     private final ChatService chatService;
     @PostMapping
     public ResponseEntity<StringResponse> createChat(
-            @RequestParam(name = "senderId") String senderId,
-            @RequestParam(name = "recipientId") String recipientId
+            @RequestParam(name = "recipientId") String recipientId,
+            Authentication currentUser
     ){
-        final String chatId = chatService.createChat(senderId,recipientId);
+        final String chatId = chatService.createChat(currentUser, recipientId);
         StringResponse response = StringResponse.builder()
                 .response(chatId)
                 .build();

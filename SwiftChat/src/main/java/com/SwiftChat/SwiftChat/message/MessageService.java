@@ -41,14 +41,15 @@ public class MessageService {
     private final NotificationService notificationService;
 
     @Transactional
-    public MessageResponse saveMessage(MessageRequest messageRequest) {
-        Chat chat = chatRepository.findById(messageRequest.getChatId())
-                .orElseThrow(() -> new EntityNotFoundException("Chat with id " + messageRequest.getChatId() + " not found"));
+    public MessageResponse saveMessage(MessageRequest messageRequest, Authentication authentication) {
+        Chat chat = requireParticipantChat(messageRequest.getChatId(), authentication);
+        final String senderId = authentication.getName();
+        final String recipientId = getRecipientId(chat, authentication);
         Message message = new Message();
         message.setContent(messageRequest.getContent());
         message.setChat(chat);
-        message.setSenderId(messageRequest.getSenderId());
-        message.setRecipientId(messageRequest.getRecipientId());
+        message.setSenderId(senderId);
+        message.setRecipientId(recipientId);
         message.setType(messageRequest.getMessageType());
         message.setState(MessageState.SENT);
 
@@ -64,7 +65,8 @@ public class MessageService {
         return messageMapper.toMessageResponse(savedMessage);
     }
 
-    public List<MessageResponse> findChatMessages(String chatId) {
+    public List<MessageResponse> findChatMessages(String chatId, Authentication authentication) {
+        requireParticipantChat(chatId, authentication);
         return messageRepository.findMessagesByChatId(chatId)
                 .stream()
                 .map(messageMapper::toMessageResponse)
@@ -250,6 +252,17 @@ public class MessageService {
         }
         return MediaTypeFactory.getMediaType(message.getMediaFilePath())
                 .orElse(MediaType.APPLICATION_OCTET_STREAM);
+    }
+
+    private Chat requireParticipantChat(String chatId, Authentication authentication) {
+        Chat chat = chatRepository.findById(chatId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Chat not found"));
+        String userId = authentication.getName();
+        if (chat.getSender() == null || chat.getRecipient() == null
+                || (!userId.equals(chat.getSender().getId()) && !userId.equals(chat.getRecipient().getId()))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Chat not found");
+        }
+        return chat;
     }
 
     private String getSenderId(Chat chat, Authentication authentication) {

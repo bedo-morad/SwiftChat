@@ -9,14 +9,12 @@ import { RequestBuilder } from '../../request-builder';
 import { StringResponse } from '../../models/string-response';
 
 export interface CreateChat$Params {
-  senderId: string;
   recipientId: string;
 }
 
 export function createChat(http: HttpClient, rootUrl: string, params: CreateChat$Params, context?: HttpContext): Observable<StrictHttpResponse<StringResponse>> {
   const rb = new RequestBuilder(rootUrl, createChat.PATH, 'post');
   if (params) {
-    rb.query('senderId', params.senderId, {});
     rb.query('recipientId', params.recipientId, {});
   }
 

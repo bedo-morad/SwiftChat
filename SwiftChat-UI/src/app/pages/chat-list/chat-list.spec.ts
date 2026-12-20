@@ -37,7 +37,7 @@ describe('ChatList', () => {
     getAllUsersExceptSelf: () => of([CONTACT]),
   };
   const chatService = {
-    createChat: () => of({ response: 'created-chat' }),
+    createChat: vi.fn(() => of({ response: 'created-chat' })),
   };
   const keycloakService = {
     userId: 'current-user',
@@ -282,6 +282,7 @@ describe('ChatList', () => {
     expect(filterChip('Unread').getAttribute('aria-pressed')).toBe('false');
     expect(filterChip('Unread').classList.contains('is-active')).toBe(false);
     expect(selected.map(chat => chat.id)).toEqual(['created-chat']);
+    expect(chatService.createChat).toHaveBeenCalledWith({ recipientId: 'user-3' });
   });
 
   it('opens a chat sent in the backend wire shape (lowercase id)', () => {
