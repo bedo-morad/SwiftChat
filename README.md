@@ -133,6 +133,8 @@ PostgreSQL uses `username` / `password` and Keycloak uses `admin` / `admin` as l
 
 The backend runs on `http://localhost:8080`; Keycloak runs on `http://localhost:9090`.
 
+Database schema changes are Flyway migrations in `SwiftChat/src/main/resources/db/migration/` (`V1__initial_schema.sql` is the baseline generated from the original Hibernate mappings). Never edit a merged migration — Flyway checksums are validated on startup; add a new `V{n}__<description>.sql` file instead. Hibernate runs with `ddl-auto: validate`, so entity/schema drift fails startup rather than being silently applied. Existing local development databases created by the old `ddl-auto: update` setup baseline automatically on first start (`baseline-on-migrate: true`); if in doubt, drop and recreate the local database.
+
 ## API client
 
 The typed Angular client under `SwiftChat-UI/src/app/services/` is manually maintained. There is no command or workflow to produce or update it (#22). Backend API changes are not reflected in the client automatically: developers must manually edit the client files to match. The current OpenAPI spec can be obtained from a running backend's springdoc (`/v3/api-docs`) whenever needed; no spec snapshot is committed.
