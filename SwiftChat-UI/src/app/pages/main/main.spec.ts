@@ -882,6 +882,7 @@ describe('Main', () => {
     expect(banner).toBeTruthy();
     expect(normalize(banner!.querySelector('.pinned-label')?.textContent)).toBe('PINNED MESSAGE');
     expect(normalize(banner!.querySelector('.pinned-snippet')?.textContent)).toBe('mine');
+    expect(banner!.querySelector('.pinned-jump')).toBeNull();
 
     component.pinnedMessageId.set(999);
     fixture.detectChanges();

@@ -15,14 +15,6 @@
 
   &:hover {
     background: var(--swift-surface-raised);
-
-    .pinned-snippet {
-      text-decoration: underline;
-    }
-
-    .pinned-jump {
-      color: var(--swift-primary-bright);
-    }
   }
 
   &:focus-visible {
@@ -63,14 +55,6 @@
   font-size: 0.82rem;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.pinned-jump {
-  margin-left: auto;
-  display: grid;
-  place-items: center;
-  flex: none;
-  color: var(--swift-text-muted);
 }
 
 .message-bubble.pinned-highlight {
