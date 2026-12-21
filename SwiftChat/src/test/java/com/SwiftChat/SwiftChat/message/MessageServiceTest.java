@@ -662,6 +662,161 @@ class MessageServiceTest {
         verify(notificationService, never()).sendNotification(anyString(), any());
     }
 
+    private Message pinnableMessage(Long id, String senderId, String recipientId) {
+        Message message = new Message();
+        message.setId(id);
+        message.setChat(chat);
+        message.setSenderId(senderId);
+        message.setRecipientId(recipientId);
+        message.setType(MessageType.TEXT);
+        message.setContent("msg " + id);
+        return message;
+    }
+
+    @Test
+    void participantPinsOwnMessageAndBothNotified() {
+        Message message = pinnableMessage(31L, "sender-1", "recipient-1");
+        when(messageRepository.findById(31L)).thenReturn(Optional.of(message));
+
+        PinMessageResponse response = messageService.pinMessage(31L, senderAuth);
+
+        assertThat(response.chatId()).isEqualTo("chat-1");
+        assertThat(response.pinnedMessageId()).isEqualTo(31L);
+        assertThat(chat.getPinnedMessage()).isSameAs(message);
+        verify(chatRepository).save(chat);
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq("recipient-1"), captor.capture());
+        verify(notificationService).sendNotification(eq("sender-1"), captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(n -> {
+            assertThat(n.getType()).isEqualTo(NotificationType.PIN);
+            assertThat(n.getMessageId()).isEqualTo(31L);
+            assertThat(n.getPinnedMessageId()).isEqualTo(31L);
+            assertThat(n.getChatId()).isEqualTo("chat-1");
+            assertThat(n.getSenderId()).isEqualTo("sender-1");
+            assertThat(n.getRecipientId()).isEqualTo("recipient-1");
+        });
+    }
+
+    @Test
+    void participantPinsOthersMessageReplacingPreviousPin() {
+        Message first = pinnableMessage(32L, "recipient-1", "sender-1");
+        Message second = pinnableMessage(33L, "sender-1", "recipient-1");
+        when(messageRepository.findById(32L)).thenReturn(Optional.of(first));
+        when(messageRepository.findById(33L)).thenReturn(Optional.of(second));
+
+        messageService.pinMessage(32L, authFor("recipient-1"));
+        PinMessageResponse response = messageService.pinMessage(33L, authFor("recipient-1"));
+
+        assertThat(response.pinnedMessageId()).isEqualTo(33L);
+        assertThat(chat.getPinnedMessage()).isSameAs(second);
+    }
+
+    @Test
+    void pinSameMessageTwiceIsIdempotent() {
+        Message message = pinnableMessage(34L, "sender-1", "recipient-1");
+        when(messageRepository.findById(34L)).thenReturn(Optional.of(message));
+
+        messageService.pinMessage(34L, senderAuth);
+        PinMessageResponse response = messageService.pinMessage(34L, senderAuth);
+
+        assertThat(response.pinnedMessageId()).isEqualTo(34L);
+        assertThat(chat.getPinnedMessage()).isSameAs(message);
+        // Second pin does not save again (already pinned).
+        verify(chatRepository, org.mockito.Mockito.times(1)).save(chat);
+    }
+
+    @Test
+    void nonParticipantPinAndUnpinGet404NoSaveOrNotify() {
+        Message message = pinnableMessage(35L, "sender-1", "recipient-1");
+        when(messageRepository.findById(35L)).thenReturn(Optional.of(message));
+
+        assertThatThrownBy(() -> messageService.pinMessage(35L, authFor("outsider-1")))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> messageService.unpinMessage(35L, authFor("outsider-1")))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(chatRepository, never()).save(any(Chat.class));
+        verify(notificationService, never()).sendNotification(anyString(), any());
+        assertThat(chat.getPinnedMessage()).isNull();
+    }
+
+    @Test
+    void missingMessagePinAndUnpinGet404() {
+        when(messageRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> messageService.pinMessage(99L, senderAuth))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> messageService.unpinMessage(99L, senderAuth))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(notificationService, never()).sendNotification(anyString(), any());
+    }
+
+    @Test
+    void unpinPinnedMessageClearsPinAndNotifiesBoth() {
+        Message message = pinnableMessage(36L, "sender-1", "recipient-1");
+        chat.setPinnedMessage(message);
+        when(messageRepository.findById(36L)).thenReturn(Optional.of(message));
+
+        PinMessageResponse response = messageService.unpinMessage(36L, authFor("recipient-1"));
+
+        assertThat(response.pinnedMessageId()).isNull();
+        assertThat(chat.getPinnedMessage()).isNull();
+        verify(chatRepository).save(chat);
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq("sender-1"), captor.capture());
+        verify(notificationService).sendNotification(eq("recipient-1"), captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(n -> {
+            assertThat(n.getType()).isEqualTo(NotificationType.UNPIN);
+            assertThat(n.getMessageId()).isEqualTo(36L);
+            assertThat(n.getPinnedMessageId()).isNull();
+            assertThat(n.getSenderId()).isEqualTo("recipient-1");
+            assertThat(n.getRecipientId()).isEqualTo("sender-1");
+        });
+    }
+
+    @Test
+    void unpinNonPinnedMessageLeavesExistingPinIntact() {
+        Message pinned = pinnableMessage(37L, "sender-1", "recipient-1");
+        Message other = pinnableMessage(38L, "sender-1", "recipient-1");
+        chat.setPinnedMessage(pinned);
+        when(messageRepository.findById(38L)).thenReturn(Optional.of(other));
+
+        PinMessageResponse response = messageService.unpinMessage(38L, senderAuth);
+
+        assertThat(response.pinnedMessageId()).isEqualTo(37L);
+        assertThat(chat.getPinnedMessage()).isSameAs(pinned);
+        verify(chatRepository, never()).save(any(Chat.class));
+    }
+
+    @Test
+    void deletingPinnedMessageClearsChatPin() {
+        Message message = deletableMessage(39L, MessageType.TEXT, null);
+        chat.setPinnedMessage(message);
+        when(messageRepository.findById(39L)).thenReturn(Optional.of(message));
+
+        messageService.deleteMessage(39L, senderAuth);
+
+        assertThat(chat.getPinnedMessage()).isNull();
+        verify(chatRepository).save(chat);
+        verify(messageRepository).delete(message);
+    }
+
+    @Test
+    void deletingNonPinnedMessageLeavesPinIntact() {
+        Message pinned = pinnableMessage(40L, "sender-1", "recipient-1");
+        Message message = deletableMessage(41L, MessageType.TEXT, null);
+        chat.setPinnedMessage(pinned);
+        when(messageRepository.findById(41L)).thenReturn(Optional.of(message));
+
+        messageService.deleteMessage(41L, senderAuth);
+
+        assertThat(chat.getPinnedMessage()).isSameAs(pinned);
+        verify(chatRepository, never()).save(any(Chat.class));
+    }
+
     @Test
     void secondDeleteGets404() {
         Message message = deletableMessage(12L, MessageType.TEXT, null);

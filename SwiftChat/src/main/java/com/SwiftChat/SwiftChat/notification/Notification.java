@@ -22,4 +22,5 @@ public class Notification {
     private NotificationType type;
     private byte[] media;
     private LocalDateTime editedAt;
+    private Long pinnedMessageId;
 }

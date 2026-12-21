@@ -45,10 +45,30 @@
           </button>
         </header>
 
+        @if (pinnedMessage(); as pinned) {
+          <button class="pinned-banner" type="button" (click)="jumpToPinnedMessage()"
+                  [attr.aria-label]="'Jump to pinned message: ' + pinnedSnippet(pinned)">
+            <span class="pinned-icon" aria-hidden="true"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i></span>
+            <span class="pinned-copy">
+              <span class="pinned-label">PINNED MESSAGE</span>
+              <span class="pinned-snippet">{{ pinnedSnippet(pinned) }}</span>
+            </span>
+            <span class="pinned-jump" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+                   stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M12 6.5v7"></path>
+                <path d="M8.5 10.5 12 14l3.5-3.5"></path>
+                <path d="M8 17.5h8"></path>
+              </svg>
+            </span>
+          </button>
+        }
+
         <div #scrollableDiv class="message-stream" aria-live="polite" (click)="closeMessageMenu()">
           @for (message of chatMessages(); track message.id ?? $index) {
-            <article class="message-row" [class.self-message]="isSelfMessage(message)" [attr.data-message-id]="message.id">
-              <div class="message-bubble" [class.has-open-menu]="isMenuFor(message)">
+            <article class="message-row" [class.self-message]="isSelfMessage(message)" [attr.id]="message.id != null ? 'message-' + message.id : null" [attr.data-message-id]="message.id">
+              <div class="message-bubble" [class.has-open-menu]="isMenuFor(message)" [class.pinned-highlight]="highlightedMessageId() === message.id">
                 @if (isEditing(message)) {
                   <div class="message-editor" (click)="$event.stopPropagation()">
                     <span class="message-editor-label">EDITING</span>
@@ -76,7 +96,7 @@
                   @if (message.editedAt) {
                     <span class="message-edited">edited ·</span>
                   }
-                  @if (isSelfMessage(message) && message.id != null) {
+                  @if (message.id != null) {
                     <button class="message-menu-trigger" type="button" aria-label="Message actions"
                             aria-haspopup="menu" [attr.aria-expanded]="isMenuFor(message)"
                             (click)="toggleMessageMenu(message, $event)">
@@ -97,17 +117,24 @@
                 @if (isMenuFor(message)) {
                   <div class="message-menu" [class.menu-above]="menuAbove()" role="menu" aria-label="Message actions"
                        (click)="$event.stopPropagation()">
-                    @if (message.type === 'TEXT') {
+                    @if (isSelfMessage(message) && message.type === 'TEXT') {
                       <button class="message-menu-item edit-item" type="button" role="menuitem"
                               (click)="startEdit(message)">
                         <i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit</span>
                       </button>
                       <div class="message-menu-divider" aria-hidden="true"></div>
                     }
-                    <button class="message-menu-item delete-item" type="button" role="menuitem"
-                            (click)="openDeleteConfirm(message)">
-                      <i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>Delete</span>
+                    <button class="message-menu-item pin-item" type="button" role="menuitem"
+                            (click)="togglePinMessage(message)">
+                      <i class="fa-solid fa-thumbtack" aria-hidden="true"></i><span>{{ isPinned(message) ? 'Unpin' : 'Pin' }}</span>
                     </button>
+                    @if (isSelfMessage(message)) {
+                      <div class="message-menu-divider" aria-hidden="true"></div>
+                      <button class="message-menu-item delete-item" type="button" role="menuitem"
+                              (click)="openDeleteConfirm(message)">
+                        <i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>Delete</span>
+                      </button>
+                    }
                   </div>
                 }
               </div>

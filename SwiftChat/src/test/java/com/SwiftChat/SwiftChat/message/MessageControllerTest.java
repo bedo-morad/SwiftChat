@@ -198,6 +198,47 @@ class MessageControllerTest {
 
     @Test
     @WithMockUser(username = "sender-1")
+    void pinMessageReturns200WithPinnedId() throws Exception {
+        when(messageService.pinMessage(eq(7L), any(Authentication.class))).thenReturn(new PinMessageResponse("chat-1", 7L));
+
+        mockMvc.perform(post("/api/v1/messages/{messageId}/pin", 7L).with(user("sender-1")))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(APPLICATION_JSON))
+                .andExpect(jsonPath("$.chatId").value("chat-1"))
+                .andExpect(jsonPath("$.pinnedMessageId").value(7));
+        verify(messageService).pinMessage(eq(7L), any(Authentication.class));
+    }
+
+    @Test
+    @WithMockUser(username = "sender-1")
+    void unpinMessageReturns200WithNullPinnedId() throws Exception {
+        when(messageService.unpinMessage(eq(7L), any(Authentication.class))).thenReturn(new PinMessageResponse("chat-1", null));
+
+        mockMvc.perform(delete("/api/v1/messages/{messageId}/pin", 7L).with(user("sender-1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.chatId").value("chat-1"))
+                .andExpect(jsonPath("$.pinnedMessageId").value(org.hamcrest.Matchers.nullValue()));
+        verify(messageService).unpinMessage(eq(7L), any(Authentication.class));
+    }
+
+    @Test
+    @WithMockUser(username = "outsider-1")
+    void pinMessageReturns404WhenServiceRejects() throws Exception {
+        when(messageService.pinMessage(eq(7L), any(Authentication.class)))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Chat not found"));
+
+        mockMvc.perform(post("/api/v1/messages/{messageId}/pin", 7L).with(user("outsider-1")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void pinMessageReturns401WhenUnauthenticated() throws Exception {
+        mockMvc.perform(post("/api/v1/messages/{messageId}/pin", 7L))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(username = "sender-1")
     void uploadMessageReturns201WithCreatedMessageId() throws Exception {
         when(messageService.uploadMessageMedia(eq("chat-1"), any(), eq(MessageType.IMAGE), any(Authentication.class))).thenReturn(
                 MessageResponse.builder().id(43L).type(MessageType.IMAGE).build());

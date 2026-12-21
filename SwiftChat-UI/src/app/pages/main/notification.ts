@@ -5,8 +5,9 @@ export interface Notification {
   senderId?: string;
   recipientId?: string;
   messageType?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'AUDIO';
-  type?: 'SEEN' | 'MESSAGE' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'TYPING' | 'DELETED' | 'EDIT';
+  type?: 'SEEN' | 'MESSAGE' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'TYPING' | 'DELETED' | 'EDIT' | 'PIN' | 'UNPIN';
   chatName?: string;
   media?: string;
   editedAt?: string;
+  pinnedMessageId?: (number | null);
 }

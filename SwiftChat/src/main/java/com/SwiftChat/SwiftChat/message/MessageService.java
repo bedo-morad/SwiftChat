@@ -132,6 +132,12 @@ public class MessageService {
         final String senderId = message.getSenderId();
         final String recipientId = message.getRecipientId();
         final String mediaFilePath = message.getMediaFilePath();
+        Chat chatEntity = message.getChat();
+        if (chatEntity != null && chatEntity.getPinnedMessage() != null
+                && Objects.equals(chatEntity.getPinnedMessage().getId(), messageId)) {
+            chatEntity.setPinnedMessage(null);
+            chatRepository.save(chatEntity);
+        }
         messageRepository.delete(message);
         log.info("Deleted message {} from chat {}", messageId, chatId);
 
@@ -179,6 +185,58 @@ public class MessageService {
             notificationService.sendNotification(senderId, notification);
         });
         return messageMapper.toMessageResponse(savedMessage);
+    }
+
+    @Transactional
+    public PinMessageResponse pinMessage(Long messageId, Authentication authentication) {
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found"));
+        String chatId = message.getChat() != null ? message.getChat().getId() : null;
+        Chat chat = requireParticipantChat(chatId, authentication);
+        boolean alreadyPinned = chat.getPinnedMessage() != null && Objects.equals(chat.getPinnedMessage().getId(), messageId);
+        if (!alreadyPinned) {
+            chat.setPinnedMessage(message);
+            chatRepository.save(chat);
+        }
+        final String actorId = authentication.getName();
+        final String otherId = getRecipientId(chat, authentication);
+        Notification notification = notificationBuilder(NotificationType.PIN, chat.getId(), messageId, actorId, otherId)
+                .pinnedMessageId(messageId)
+                .build();
+        registerAfterCommit(() -> {
+            notificationService.sendNotification(otherId, notification);
+            notificationService.sendNotification(actorId, notification);
+        });
+        log.info("Pinned message {} in chat {}", messageId, chat.getId());
+        return new PinMessageResponse(chat.getId(), messageId);
+    }
+
+    @Transactional
+    public PinMessageResponse unpinMessage(Long messageId, Authentication authentication) {
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found"));
+        String chatId = message.getChat() != null ? message.getChat().getId() : null;
+        Chat chat = requireParticipantChat(chatId, authentication);
+        boolean wasPinned = chat.getPinnedMessage() != null && Objects.equals(chat.getPinnedMessage().getId(), messageId);
+        Long currentPinnedId;
+        if (wasPinned) {
+            chat.setPinnedMessage(null);
+            chatRepository.save(chat);
+            currentPinnedId = null;
+        } else {
+            currentPinnedId = chat.getPinnedMessage() != null ? chat.getPinnedMessage().getId() : null;
+        }
+        final String actorId = authentication.getName();
+        final String otherId = getRecipientId(chat, authentication);
+        Notification notification = notificationBuilder(NotificationType.UNPIN, chat.getId(), messageId, actorId, otherId)
+                .pinnedMessageId(currentPinnedId)
+                .build();
+        registerAfterCommit(() -> {
+            notificationService.sendNotification(otherId, notification);
+            notificationService.sendNotification(actorId, notification);
+        });
+        log.info("Unpinned message {} in chat {} (pinned now {})", messageId, chat.getId(), currentPinnedId);
+        return new PinMessageResponse(chat.getId(), currentPinnedId);
     }
 
     private Notification.NotificationBuilder notificationBuilder(NotificationType type, String chatId, Long messageId,

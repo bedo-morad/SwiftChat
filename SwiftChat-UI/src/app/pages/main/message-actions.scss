@@ -1,3 +1,83 @@
+.pinned-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 18px 9px 15px;
+  border: 0;
+  border-bottom: 1px solid var(--swift-border);
+  border-left: 3px solid var(--swift-primary);
+  background: var(--swift-surface);
+  color: var(--swift-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--swift-surface-raised);
+
+    .pinned-snippet {
+      text-decoration: underline;
+    }
+
+    .pinned-jump {
+      color: var(--swift-primary-bright);
+    }
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--swift-focus-ring);
+  }
+}
+
+.pinned-icon {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid var(--swift-border-strong);
+  border-radius: 50%;
+  color: var(--swift-primary-bright);
+  font-size: 0.72rem;
+}
+
+.pinned-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.pinned-label {
+  color: var(--swift-primary-bright);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.pinned-snippet {
+  overflow: hidden;
+  color: var(--swift-text);
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pinned-jump {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--swift-text-muted);
+}
+
+.message-bubble.pinned-highlight {
+  border-color: var(--swift-primary);
+  box-shadow: var(--swift-focus-ring);
+}
+
 .message-menu-trigger {
   width: 24px;
   height: 24px;
@@ -98,7 +178,8 @@
     background: rgba(255, 107, 114, 0.12);
   }
 
-  &.edit-item:hover {
+  &.edit-item:hover,
+  &.pin-item:hover {
     background: rgba(255, 255, 255, 0.08);
   }
 
