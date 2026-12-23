@@ -213,7 +213,11 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
 
 .message-bubble.has-media {
   width: fit-content;
-  max-width: min(68%, 680px);
+  // Cap at rendered-image width (320px) + bubble padding/border (24px), NOT the
+  // text cap: as a flex item the bubble's base size comes from the img's
+  // intrinsic width, so the 68%/680px cap left it inflated (612px) around a
+  // 320px image. Verified in a real browser render.
+  max-width: min(344px, 68%);
 }
 
 .message-media {
