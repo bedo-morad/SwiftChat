@@ -80,6 +80,7 @@ flowchart LR
 - Per-user chat favorites with an All/Unread/Favorites conversation filter
 - Pin one message per chat with a banner under the chat header; any participant can pin or unpin, and tapping the banner jumps to the pinned message
 - Image attachments and emoji interaction
+- Full-screen image viewer with previous/next navigation through the chat's images, actual-size zoom, and download
 - Responsive messaging workspace
 
 ## Technology Stack
