@@ -260,8 +260,9 @@ textarea {
     border-color: var(--muted);
   }
 
+  /* The transparent outline becomes visible in high-contrast mode, which drops shadows. */
   &:focus {
-    outline: none;
+    outline: 2px solid transparent;
     border-color: var(--primary);
     box-shadow: 0 0 0 1px var(--primary);
   }
@@ -430,8 +431,13 @@ textarea {
   gap: 12px;
 }
 
+/* The last three are links and buttons on single pages that Keycloakify gives no button class.
+   :where() keeps their ids from outweighing the rules below. */
 .kcButtonClass,
-.btn {
+.btn,
+:where(#kc-info-message, #kc-error-message) p + p > a,
+:where(#kc-logout-confirm #kc-info-message) a,
+:where(.kcRecoveryCodesActions, #kc-user-organizations) button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -463,7 +469,8 @@ textarea {
 }
 
 .kcButtonPrimaryClass,
-.btn-primary {
+.btn-primary,
+:where(#kc-info-message, #kc-error-message) p + p > a {
   color: var(--ink);
   background: var(--primary);
   border-color: transparent;
@@ -583,34 +590,9 @@ label.kcLoginOTPListClass {
   margin-top: 32px;
 }
 
-#kc-info-message a,
-#backToApplication {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  color: var(--ink);
-  background: var(--primary);
-  border-radius: var(--radius);
-
-  &:hover {
-    text-decoration: none;
-    background: var(--primary-bright);
-  }
-}
-
-/* logout-confirm: staying signed in is the second choice, so it gets the outlined button. */
+/* logout-confirm: the space between Logout and Back to Application. */
 #kc-logout-confirm #kc-info-message a {
   margin-top: 12px;
-  font-size: 16px;
-  color: var(--text);
-  background: transparent;
-  border: 1px solid var(--field-border);
-
-  &:hover {
-    background: var(--raised);
-    border-color: var(--muted);
-  }
 }
 
 /* webauthn-error, webauthn-register, login-idp-link-confirm: two buttons without a shared row. */
@@ -713,21 +695,10 @@ form:has(> #confirmOverride) {
   margin-bottom: 24px;
 }
 
-/* Print, Download and Copy, and the list on select-organization: plain outlined buttons. */
-.kcRecoveryCodesActions button,
-#kc-user-organizations button {
-  width: 100%;
-  min-height: 48px;
-  font-weight: 600;
-  background: transparent;
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
-  cursor: pointer;
-
-  &:hover {
-    background: var(--raised);
-    border-color: var(--muted);
-  }
+/* Three in a row leave little space for their text on a phone. */
+.kcRecoveryCodesActions button {
+  padding: 0;
+  font-size: 15px;
 }
 
 /* select-organization */
