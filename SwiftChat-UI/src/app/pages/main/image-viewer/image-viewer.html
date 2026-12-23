@@ -1,0 +1,52 @@
+<dialog #dialog class="viewer" aria-label="Image viewer" (close)="closed.emit()">
+  <header class="viewer-bar">
+    <div class="viewer-copy">
+      <p class="viewer-sender">{{ current()?.sender }}</p>
+      <p class="viewer-time">{{ timeLabel() }}</p>
+    </div>
+    <span class="viewer-counter" aria-live="polite">{{ counter() }}</span>
+    <div class="viewer-actions">
+      @if (download(); as file) {
+        <a class="icon-button viewer-download" aria-label="Download image" title="Download"
+           [href]="file.url" [download]="file.name">
+          <i class="fa-solid fa-download" aria-hidden="true"></i>
+        </a>
+      }
+      <button #closeButton class="icon-button viewer-close" type="button" aria-label="Close image viewer"
+              title="Close" (click)="close()">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+  </header>
+
+  <div class="viewer-area">
+    <div #fitArea class="viewer-fit-area" aria-hidden="true"></div>
+    <!-- Preventing mousedown keeps focus on the controls and stops native image dragging. -->
+    <div #stage class="viewer-stage" tabindex="-1" [class.zoomable]="zoomable()" [class.zoomed]="zoomed()"
+         [class.dragging]="dragging()" (click)="onStageClick($event)" (mousedown)="$event.preventDefault()"
+         (pointerdown)="onPointerDown($event)" (pointermove)="onPointerMove($event)"
+         (pointerup)="endDrag()" (pointercancel)="endDrag()">
+      @for (image of shown(); track image.id) {
+        <img class="viewer-image" [src]="'data:image/jpg;base64,' + image.media" [alt]="description()"
+             [style.width.px]="size().width" [style.height.px]="size().height">
+      }
+    </div>
+  </div>
+
+  @if (images().length > 1) {
+    <div class="viewer-nav">
+      @if (hasPrevious()) {
+        <button #previousButton class="icon-button viewer-arrow previous" type="button"
+                aria-label="Previous image" title="Previous image" (click)="step(-1)">
+          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+        </button>
+      }
+      @if (hasNext()) {
+        <button #nextButton class="icon-button viewer-arrow next" type="button"
+                aria-label="Next image" title="Next image" (click)="step(1)">
+          <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+        </button>
+      }
+    </div>
+  }
+</dialog>
