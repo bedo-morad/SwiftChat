@@ -1256,6 +1256,16 @@ describe('Main', () => {
       request.mockRestore();
     });
 
+    it('does not reopen from a held Enter after closing', () => {
+      const press = (repeat: boolean) => {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+        chatButton(41)!.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      expect(press(true)).toBe(true);
+      expect(press(false)).toBe(false);
+    });
+
     it('keeps Escape in the viewer away from an open message editor', async () => {
       (component as any).startEdit(OWN_MESSAGE);
       await settle();

@@ -92,7 +92,8 @@
                          alt="Shared attachment">
                   } @else {
                     <button class="message-image-button" type="button" aria-haspopup="dialog"
-                            [attr.aria-label]="imageButtonLabel(message)" (click)="openImageViewer(message)">
+                            [attr.aria-label]="imageButtonLabel(message)" (click)="openImageViewer(message)"
+                            (keydown.enter)="ignoreHeldEnter($event)">
                       <img class="message-media" [src]="'data:image/jpg;base64,' + message.media" alt=""
                            (load)="onImageLoad(message, $event)" (error)="onImageError(message)">
                       <span class="message-image-badge" aria-hidden="true">
