@@ -49,7 +49,8 @@
     <div class="content">
       @if (message(); as message) {
         <div class="alert alert-{{ message.type }}">
-          <span [innerHTML]="message.summary | kcSanitize: 'html'"></span>
+          <!-- Not Keycloakify's kcSanitize pipe: that one turns Angular's sanitizer off. -->
+          <span [innerHTML]="message.summary"></span>
         </div>
       }
 

@@ -19,6 +19,7 @@ export class LoginOauthGrantComponent implements TemplateSlots {
   readonly kcContext =
     inject<Extract<KcContext, { pageId: 'login-oauth-grant.ftl' }>>(KC_LOGIN_CONTEXT);
   readonly i18n = inject<I18n>(LOGIN_I18N);
+  readonly displayMessage = false;
   readonly headerNode = viewChild<TemplateRef<HTMLElement>>('headerNode');
 
   readonly clientName = this.kcContext.client.name

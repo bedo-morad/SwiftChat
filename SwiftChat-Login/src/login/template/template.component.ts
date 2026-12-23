@@ -12,7 +12,6 @@ import {
   ViewContainerRef,
 } from '@angular/core';
 import { Title } from '@angular/platform-browser';
-import { KcSanitizePipe } from '@keycloakify/angular/lib/pipes/kc-sanitize';
 import type { TemplateSlots } from '@keycloakify/angular/login/classes/template-slots';
 import { LoginResourceInjectorService } from '@keycloakify/angular/login/services/login-resource-injector';
 import { LOGIN_I18N } from '@keycloakify/angular/login/tokens/i18n';
@@ -30,7 +29,7 @@ import type { KcContext } from '../KcContext';
 @Component({
   selector: 'kc-root',
   templateUrl: './template.component.html',
-  imports: [AsyncPipe, KcSanitizePipe, NgTemplateOutlet],
+  imports: [AsyncPipe, NgTemplateOutlet],
 })
 export class TemplateComponent {
   readonly kcContext = inject<KcContext>(KC_LOGIN_CONTEXT);
@@ -48,9 +47,8 @@ export class TemplateComponent {
   readonly slots = signal<TemplateSlots>({});
   readonly message = computed(() => {
     const { message, isAppInitiatedAction } = this.kcContext;
-    const isHidden =
-      !this.slots().displayMessage || (message?.type === 'warning' && isAppInitiatedAction);
-    return isHidden ? undefined : message;
+    const isShown = this.getMessageOverride() ?? this.slots().displayMessage ?? true;
+    return isShown && !(message?.type === 'warning' && isAppInitiatedAction) ? message : undefined;
   });
 
   readonly titleOverride = this.getTitleOverride();
@@ -79,6 +77,31 @@ export class TemplateComponent {
       pageRef.setInput('userProfileFormFields', this.userProfileFormFields());
     }
     this.slots.set(instance);
+  }
+
+  /**
+   * Whether to show the alert on pages where Keycloakify decides this differently from Keycloak.
+   * The conditions come from the .ftl files of Keycloak 26.7.0: an error that is already shown
+   * at its field must not appear twice, and any other message must not get lost.
+   */
+  private getMessageOverride(): boolean | undefined {
+    const { pageId, messagesPerField } = this.kcContext;
+    switch (pageId) {
+      case 'register.ftl':
+      case 'idp-review-user-profile.ftl':
+        return messagesPerField.exists('global');
+      case 'login-password.ftl':
+        return !messagesPerField.existsError('password');
+      case 'login-otp.ftl':
+      case 'login-reset-otp.ftl':
+        return !messagesPerField.existsError('totp');
+      case 'login-reset-password.ftl':
+        return !messagesPerField.existsError('username');
+      case 'login-recovery-authn-code-input.ftl':
+        return !messagesPerField.existsError('recoveryCodeInput');
+      default:
+        return undefined;
+    }
   }
 
   /** The title for pages where Keycloakify's own is wrong or missing. */
