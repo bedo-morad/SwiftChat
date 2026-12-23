@@ -17,6 +17,8 @@ Night Signal is a quiet, dark operational workspace with the softer geometry of 
 - Text: `#F5F7F6`
 - Muted text: `#A8B0AC`
 - Danger: `#FF6B72`
+- Control over photos: `rgba(18, 20, 18, 0.88)`
+- Image viewer backdrop: `rgba(4, 7, 5, 0.70)`
 
 Green is reserved for selected conversations, online status, unread state, keyboard focus, and the send action. Glow is limited to the brand mark and brief active/focus emphasis.
 
@@ -33,12 +35,14 @@ Controls and message bubbles use 6-8px radii. Avatars, presence dots, and unread
 - Icon-only actions are semantic buttons with `aria-label` and `title`.
 - Incoming messages use raised graphite; outgoing messages use dark green.
 - Selected rows use a green leading edge and quiet green-tinted surface.
-- Focus uses a visible two-pixel green ring.
+- Focus uses a visible two-pixel green ring. Over photos, a two-pixel canvas line on each side keeps the ring visible.
+- Image messages are buttons: hover or keyboard focus shows an expand badge in the top right corner.
+- The image viewer is a modal dialog over a dimmed app: a 64px surface bar, the image fitted with square corners and never enlarged past its natural size, and 44px previous/next buttons beside it.
 - Inactive future controls remain styled but use native `hidden` attributes.
 
 ## Responsive Behavior
 
-Desktop and tablet retain utility rail, conversation list, and active chat side by side. Narrow screens may shrink the rail and list, but controls, message content, and media must not overlap or escape the viewport. No mobile drill-in flow is part of this system yet.
+Desktop and tablet retain utility rail, conversation list, and active chat side by side. Narrow screens may shrink the rail and list, but controls, message content, and media must not overlap or escape the viewport. No mobile drill-in flow is part of this system yet. At 620px and below, the image viewer uses the full width and moves previous/next into a solid 64px bottom bar.
 
 ## Motion
 

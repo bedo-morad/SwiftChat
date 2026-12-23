@@ -1,0 +1,187 @@
+.viewer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--swift-text);
+  overscroll-behavior: contain;
+
+  &[open] {
+    display: grid;
+    grid-template: 64px minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  &::backdrop {
+    background: var(--swift-backdrop);
+  }
+}
+
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 12px 0 24px;
+  border-bottom: 1px solid var(--swift-border);
+  background: var(--swift-surface);
+}
+
+.viewer-copy {
+  flex: 1 1 0;
+  min-width: 0;
+
+  p {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.viewer-sender {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.viewer-time {
+  color: var(--swift-text-muted);
+  font-size: 12px;
+}
+
+.viewer-counter {
+  flex: none;
+  color: var(--swift-text-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.viewer .icon-button {
+  font-size: 20px;
+  text-decoration: none;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+
+  &:focus-visible {
+    border-color: transparent;
+    outline: 2px solid var(--swift-primary);
+    box-shadow: none;
+    color: var(--swift-text);
+  }
+}
+
+.viewer-area {
+  position: relative;
+  grid-area: 2 / 1;
+}
+
+// Never visible: its size is the space a fitted image may use.
+.viewer-fit-area {
+  position: absolute;
+  inset: 24px 84px;
+  visibility: hidden;
+}
+
+.viewer-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  outline: none;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+
+  &.zoomed {
+    overflow: auto;
+  }
+}
+
+.viewer-image {
+  display: block;
+  flex: none;
+  // Unlike centring, auto margins keep an overflowing image's edges scrollable.
+  margin: auto;
+  user-select: none;
+
+  .zoomable & { cursor: zoom-in; }
+  .zoomed & { cursor: zoom-out; }
+}
+
+.viewer-stage.zoomed.dragging,
+.viewer-stage.zoomed.dragging .viewer-image {
+  cursor: grabbing;
+}
+
+// Floats over the image area; clicks between the arrows reach the stage.
+.viewer-nav {
+  grid-area: 2 / 1;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  pointer-events: none;
+}
+
+.viewer .viewer-arrow {
+  border-color: var(--swift-border-strong);
+  background: var(--swift-control);
+  color: var(--swift-text);
+  pointer-events: auto;
+
+  &.next {
+    margin-left: auto;
+  }
+
+  &:hover {
+    border-color: var(--swift-text-muted);
+    background: var(--swift-surface-raised);
+  }
+
+  // Dark lines on both sides keep the ring visible on any photo.
+  &:focus-visible {
+    border-color: var(--swift-bg);
+    box-shadow: 0 0 0 4px var(--swift-bg), inset 0 0 0 1px var(--swift-bg);
+  }
+}
+
+@media (max-width: 620px) {
+  .viewer[open]:has(.viewer-nav) {
+    grid-template-rows: 64px minmax(0, 1fr) 64px;
+  }
+
+  .viewer-bar {
+    padding: 0 8px 0 16px;
+  }
+
+  .viewer-fit-area {
+    inset-inline: 0;
+  }
+
+  .viewer-nav {
+    grid-area: 3 / 1;
+    padding: 0 8px;
+    border-top: 1px solid var(--swift-border);
+    background: var(--swift-surface);
+    pointer-events: auto;
+  }
+
+  .viewer .viewer-arrow:not(:hover, :focus-visible) {
+    border-color: transparent;
+    background: transparent;
+    color: var(--swift-text-muted);
+  }
+
+  .viewer .viewer-arrow:hover:not(:focus-visible) {
+    border-color: var(--swift-border);
+  }
+}

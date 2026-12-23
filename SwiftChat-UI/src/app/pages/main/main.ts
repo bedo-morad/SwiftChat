@@ -1,4 +1,4 @@
-import {afterRenderEffect, Component, ElementRef, OnDestroy, OnInit, signal, ViewChild} from '@angular/core';
+import {afterRenderEffect, Component, computed, ElementRef, OnDestroy, OnInit, signal, ViewChild} from '@angular/core';
 import {ChatList} from '../chat-list/chat-list';
 import {ChatResponse} from '../../services/models/chat-response';
 import {ChatService} from '../../services/services/chat.service';
@@ -15,6 +15,8 @@ import {Stomp} from 'stompjs/lib/stomp.js';
 import {Notification} from './notification';
 import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
+import {ImageViewer, ViewerImage} from './image-viewer/image-viewer';
+import {imageTimeLabel} from '../../utils/image-attachment';
 import {
   formatRecordingTimer as formatRecordingTimerUtil,
   selectRecorderMimeType
@@ -32,7 +34,8 @@ const RECORDING_TICK_MS = 250;
     DatePipe,
     PickerComponent,
     FormsModule,
-    VoiceBubble
+    VoiceBubble,
+    ImageViewer
   ],
   templateUrl: './main.html',
   styleUrls: ['./main.scss', './message-actions.scss'],
@@ -54,6 +57,20 @@ export class Main implements OnInit, OnDestroy {
   pinnedMessageId = signal<number | null>(null);
   pendingPinMessageId = signal<number | null>(null);
   highlightedMessageId = signal<number | null>(null);
+  openImageId = signal<number | null>(null);
+  // Outcome of each attachment's <img> load, by message id. Ids are unique across
+  // chats, and a kept <img> does not load again, so these survive chat switches.
+  private imageSizes = signal<ReadonlyMap<number, {width: number; height: number}>>(new Map());
+  protected failedImageIds = signal<ReadonlySet<number | undefined>>(new Set());
+  protected viewerImages = computed<ViewerImage[]>(() => {
+    const sizes = this.imageSizes();
+    return this.chatMessages().flatMap(message => {
+      const size = message.id != null ? sizes.get(message.id) : undefined;
+      return size && message.media
+        ? [{id: message.id!, media: message.media, ...size, sender: this.senderName(message), sentAt: message.createdAt}]
+        : [];
+    });
+  });
   editDraft = '';
   private suppressScrollUntil = 0;
   // Key of the chat/message-list state we last auto-scrolled for. Opening/closing
@@ -158,6 +175,11 @@ export class Main implements OnInit, OnDestroy {
     const selectedChat = knownChat
       ? {...chatResponse, favoritedAt: knownChat.favoritedAt ?? chatResponse.favoritedAt}
       : chatResponse;
+    if (selectedChat.id !== this.selectedChat().id) {
+      // Do not show the previous chat's messages under the new contact while
+      // loading. This also closes the image viewer, whose image is now gone.
+      this.chatMessages.set([]);
+    }
     this.selectedChat.set(selectedChat);
     this.pinnedMessageId.set(selectedChat.pinnedMessageId ?? null);
     this.highlightedMessageId.set(null);
@@ -207,7 +229,10 @@ export class Main implements OnInit, OnDestroy {
       'chatId': chatId,
     }).subscribe({
       next: (messages) => {
-        this.chatMessages.set(messages);
+        // A slow response must not replace the messages of a chat opened since.
+        if (this.selectedChat().id === chatId) {
+          this.chatMessages.set(messages);
+        }
       }
     })
   }
@@ -223,6 +248,54 @@ export class Main implements OnInit, OnDestroy {
 
   isSelfMessage(message: MessageResponse): boolean {
     return message.senderId === this.keycloakService.userId;
+  }
+
+  private senderName(message: MessageResponse): string {
+    return this.isSelfMessage(message) ? 'You' : (this.selectedChat().name ?? 'Unknown');
+  }
+
+  protected imageButtonLabel(message: MessageResponse): string {
+    const subject = this.isSelfMessage(message) ? 'your image' : `image from ${this.senderName(message)}`;
+    return [`Open ${subject}`, imageTimeLabel(message.createdAt)].filter(Boolean).join(', ');
+  }
+
+  protected onImageLoad(message: MessageResponse, event: Event): void {
+    const {naturalWidth: width, naturalHeight: height} = event.target as HTMLImageElement;
+    if (message.id != null) {
+      this.imageSizes.update(sizes => new Map(sizes).set(message.id!, {width, height}));
+    }
+  }
+
+  protected onImageError(message: MessageResponse): void {
+    this.failedImageIds.update(ids => new Set(ids).add(message.id));
+  }
+
+  protected openImageViewer(message: MessageResponse): void {
+    if (this.viewerImages().some(image => image.id === message.id)) {
+      this.openImageId.set(message.id!);
+    }
+  }
+
+  /** Enter held on the viewer's close button repeats here once focus returns, and would reopen it. */
+  protected ignoreHeldEnter(event: Event): void {
+    if ((event as KeyboardEvent).repeat) {
+      event.preventDefault();
+    }
+  }
+
+  protected closeImageViewer(): void {
+    const openedFrom = this.openImageId();
+    if (openedFrom == null) {
+      return;
+    }
+    this.openImageId.set(null);
+    // Once the modal is gone, return focus to the image that opened it, or to the
+    // conversation if that message was deleted meanwhile.
+    setTimeout(() => {
+      const stream = this.scrollableDiv?.nativeElement;
+      const opener = stream?.querySelector<HTMLElement>(`[data-message-id="${openedFrom}"] .message-image-button`);
+      (opener ?? stream)?.focus({preventScroll: true});
+    }, 0);
   }
 
   isMenuFor(message: MessageResponse): boolean {
