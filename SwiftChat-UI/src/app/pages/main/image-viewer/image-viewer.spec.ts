@@ -62,6 +62,30 @@ describe('ImageViewer', () => {
     }));
   }
 
+  it('opens as a modal dialog', async () => {
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+    await render([image(1)], 1);
+    expect(showModal).toHaveBeenCalledTimes(1);
+  });
+
+  it('refits the image when the available space changes', async () => {
+    let resized: ResizeObserverCallback = () => {};
+    globalThis.ResizeObserver = class {
+      constructor(callback: ResizeObserverCallback) {
+        resized = callback;
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+    await render([image(1)], 1);
+    expect(picture().style.width).toBe('800px');
+    stubViewerDom({ width: 400, height: 600 });
+    resized([], {} as ResizeObserver);
+    await settle();
+    expect(picture().style.width).toBe('400px');
+  });
+
   describe('top bar', () => {
     it('shows sender, time, counter and a download with the real type', async () => {
       await render([image(1), image(2)], 2);
@@ -241,6 +265,37 @@ describe('ImageViewer', () => {
   });
 
   describe('dragging', () => {
+    it('captures the pointer once the drag starts, not on pointerdown', async () => {
+      await render([image(1)], 1);
+      const capture = vi.spyOn(stage(), 'setPointerCapture');
+      pointer('pointerdown', 300, 300, { pointerId: 7 });
+      expect(capture).not.toHaveBeenCalled();
+      pointer('pointermove', 350, 300, { pointerId: 7 });
+      pointer('pointermove', 360, 300, { pointerId: 7 });
+      expect(capture).toHaveBeenCalledExactlyOnceWith(7);
+    });
+
+    it('prevents mousedown from moving focus or dragging the picture', async () => {
+      await render([image(1)], 1);
+      const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      picture().dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('ends when an arrow key changes the image', async () => {
+      await render([image(1), image(2)], 1);
+      await click(picture());
+      pointer('pointerdown', 300, 300);
+      pointer('pointermove', 250, 300);
+      await settle();
+      expect(stage().classList).toContain('dragging');
+      await press('ArrowRight');
+      expect(stage().classList).not.toContain('dragging');
+      pointer('pointermove', 200, 300);
+      await settle();
+      expect(stage().classList).not.toContain('dragging');
+    });
+
     it('listens for moves only during a drag', async () => {
       await render([image(1)], 1);
       const signals: AbortSignal[] = [];
