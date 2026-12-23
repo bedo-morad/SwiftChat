@@ -1266,6 +1266,28 @@ describe('Main', () => {
       expect(press(false)).toBe(false);
     });
 
+    it('does not re-render the conversation while the pointer hovers or pans', async () => {
+      await open(41);
+      const stage = dialog()!.querySelector<HTMLElement>('.viewer-stage')!;
+      const move = (type: string, x: number, buttons: number) => stage.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, pointerType: 'mouse', button: 0, buttons, clientX: x, clientY: 100,
+      }));
+      const rendered = vi.spyOn(component as any, 'imageButtonLabel');
+
+      move('pointermove', 100, 0);
+      await fixture.whenStable();
+      expect(rendered).not.toHaveBeenCalled();
+
+      move('pointerdown', 100, 1);
+      await fixture.whenStable();
+      rendered.mockClear();
+      move('pointermove', 150, 1);
+      move('pointermove', 180, 1);
+      await fixture.whenStable();
+      expect(stage.classList).toContain('dragging');
+      expect(rendered).not.toHaveBeenCalled();
+    });
+
     it('keeps Escape in the viewer away from an open message editor', async () => {
       (component as any).startEdit(OWN_MESSAGE);
       await settle();

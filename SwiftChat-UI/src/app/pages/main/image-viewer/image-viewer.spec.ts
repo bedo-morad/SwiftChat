@@ -241,6 +241,23 @@ describe('ImageViewer', () => {
   });
 
   describe('dragging', () => {
+    it('listens for moves only during a drag', async () => {
+      await render([image(1)], 1);
+      const signals: AbortSignal[] = [];
+      const add = stage().addEventListener.bind(stage());
+      vi.spyOn(stage(), 'addEventListener').mockImplementation((type: string, handler: any, options: any) => {
+        signals.push(options.signal);
+        add(type, handler, options);
+      });
+      pointer('pointerdown', 300, 300);
+      expect(signals.map(signal => signal.aborted)).toEqual([false]);
+      pointer('pointerup', 300, 300);
+      expect(signals.map(signal => signal.aborted)).toEqual([true]);
+      pointer('pointerdown', 300, 300);
+      fixture.destroy();
+      expect(signals.map(signal => signal.aborted)).toEqual([true, true]);
+    });
+
     it('pans a zoomed image and does not count as a click', async () => {
       await render([image(1)], 1);
       await click(picture());
