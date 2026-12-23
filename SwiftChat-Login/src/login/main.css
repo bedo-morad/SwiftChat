@@ -1,0 +1,824 @@
+/*
+ * One stylesheet for every Keycloak login page. Keycloak's own CSS is not loaded.
+ *
+ * 1. Tokens  2. Layout  3. Shared elements  4. Page-specific patches  5. Mobile
+ *
+ * Class names like .kcButtonClass and ids like #kc-form-login come from Keycloakify's pages.
+ */
+
+/* ---------- 1. Tokens ---------- */
+
+:root {
+  /* These mirror the --swift-* colors in SwiftChat-UI/src/styles.scss. Change both together. */
+  --canvas: #0a0a0a;
+  --surface: #121412;
+  --raised: #181d1a;
+  --border-strong: #344039;
+  --primary: #2ee88a;
+  --primary-bright: #52f2a4;
+  --primary-pressed: #1bbe70;
+  --text: #f5f7f6;
+  --muted: #a8b0ac;
+  --danger: #ff6b72;
+  --radius: 8px;
+
+  /* Only used on the login pages */
+  --field-border: #6a7a71;
+  --warning: #f2c14e;
+  --info: #8cc8ff;
+  --ink: #07110b;
+  --gutter: clamp(48px, 7.5vw, 96px);
+  --column: 384px;
+
+  /* Icons, used as masks so they take the color of the text around them */
+  --icon-eye: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+  --icon-eye-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12ZM4 4l16 16'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+  --icon-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.3v.2'/%3E%3C/svg%3E");
+  --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M8 12.4l2.7 2.7L16 9.6'/%3E%3C/svg%3E");
+  --icon-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5.5M12 7.7v.2'/%3E%3C/svg%3E");
+  --icon-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2307110b' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.7 4.7L19 7.5'/%3E%3C/svg%3E");
+}
+
+/* ---------- 2. Layout ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  color-scheme: dark;
+  background: var(--canvas);
+}
+
+body {
+  color: var(--text);
+  font:
+    400 15px/24px 'Figtree Variable',
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+  overflow-wrap: break-word;
+}
+
+.page {
+  position: relative;
+  width: calc(var(--column) + var(--gutter));
+  padding: 48px 0 48px var(--gutter);
+}
+
+.logo {
+  display: block;
+  width: 160px;
+  height: auto;
+}
+
+h1 {
+  margin-top: 92px;
+  font-size: 36px;
+  line-height: 42px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.content {
+  margin-top: 32px;
+}
+
+.content > * + * {
+  margin-top: 16px;
+}
+
+/* Angular wraps each page in its own element, which is inline by default. */
+:where(.content > *) {
+  display: block;
+}
+
+/* The big S behind the page */
+.art {
+  position: fixed;
+  top: -6vh;
+  left: calc(var(--gutter) + var(--column) + 112px);
+  width: 112.5vh;
+  pointer-events: none;
+}
+
+.art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.art-fill {
+  fill: #123322;
+}
+
+.art-doodles {
+  fill: #2c7a52;
+}
+
+.art-glow,
+.art-edge {
+  fill: none;
+  stroke: var(--primary);
+}
+
+.art-glow {
+  stroke-width: 7;
+  opacity: 0.6;
+}
+
+.art-edge {
+  stroke-width: 1.6;
+}
+
+/* ---------- 3. Shared elements ---------- */
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Text */
+
+.instruction,
+.attempted-user,
+.required-hint,
+.info {
+  color: var(--muted);
+}
+
+.attempted-user,
+.required-hint {
+  margin-top: 16px;
+}
+
+p + :is(p, ul, ol),
+:is(ul, ol) + p {
+  margin-top: 12px;
+}
+
+ul,
+ol {
+  padding-left: 20px;
+}
+
+li + li {
+  margin-top: 8px;
+}
+
+a,
+.link-button {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 4px;
+}
+
+a:hover,
+.link-button:hover {
+  color: var(--primary-bright);
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
+}
+
+.link-button {
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+/* Links on a line of their own get a 44px touch target. */
+.attempted-user a,
+.link-button,
+.kcFormOptionsWrapperClass a,
+#kc-registration a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-left: 4px;
+}
+
+.link-button,
+.kcFormOptionsWrapperClass a {
+  margin-left: 0;
+}
+
+/* Forms: 20px between fields, 6px between a label and its box */
+
+form,
+kc-user-profile-form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Marks where a group of profile fields starts. Usually empty, so it must not take up a gap. */
+kc-group-label {
+  display: contents;
+}
+
+input,
+button,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+label {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.kcLabelClass {
+  display: block;
+  margin-bottom: 6px;
+}
+
+/* Every input that you type in. :where() keeps this as easy to override as a plain element. */
+:where(input:not([type='checkbox'], [type='radio'], [type='submit'], [type='button'])),
+select,
+textarea {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  font-size: 16px;
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+
+  &:hover {
+    background: var(--raised);
+    border-color: var(--muted);
+  }
+
+  &:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 1px var(--primary);
+  }
+
+  /* Marked as invalid by Keycloak, or with an error below it from the checks while you type.
+     The border stays red on focus, so the focus ring moves outside it. */
+  &:is([aria-invalid='true'], .kcInputWrapperClass:has(.kcInputErrorMessageClass:not(:empty)) *) {
+    border-color: var(--danger);
+
+    &:focus {
+      outline: 2px solid var(--primary);
+      box-shadow: none;
+    }
+  }
+
+  &:is(:disabled, [readonly]) {
+    color: var(--muted);
+    border-color: var(--border-strong);
+  }
+}
+
+textarea {
+  height: auto;
+  min-height: 96px;
+  padding-block: 12px;
+}
+
+.kcInputErrorMessageClass {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--danger);
+
+  &:empty {
+    display: none;
+  }
+
+  &::before {
+    content: '';
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+    vertical-align: -3px;
+    background: currentColor;
+    mask: var(--icon-alert) center / contain no-repeat;
+  }
+}
+
+.kcInputHelperTextBeforeClass,
+.kcInputHelperTextAfterClass {
+  margin-block: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* Password field with the show/hide button */
+
+.kcInputGroup {
+  position: relative;
+
+  input {
+    padding-right: 52px;
+  }
+}
+
+.kcFormPasswordVisibilityButtonClass {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text);
+    background: var(--raised);
+  }
+
+  i {
+    width: 20px;
+    height: 20px;
+    background: currentColor;
+    mask: var(--icon-eye) center / contain no-repeat;
+  }
+
+  .kcFormPasswordVisibilityIconHide {
+    mask-image: var(--icon-eye-off);
+  }
+}
+
+/* Checkboxes and radio buttons, in 44px rows */
+
+.checkbox label,
+.kcLabelWrapperClass:has(> [type='checkbox']) {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+[type='checkbox'],
+[type='radio'] {
+  appearance: none;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: 5px;
+  cursor: pointer;
+
+  &:checked {
+    background: var(--primary) var(--icon-tick) center / 14px no-repeat;
+    border-color: var(--primary);
+  }
+}
+
+[type='radio'] {
+  border-radius: 50%;
+}
+
+/* The row between the last field and the button: Remember me, Back to Login and so on */
+
+.kcFormSettingClass {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+/* The rows are 44px high, so they already contain some of the space around them. */
+.kcFormSettingClass,
+.kcFormGroupClass:has(> .kcFormOptionsClass a),
+.kcFormGroupClass:has(> kc-logout-other-sessions) {
+  margin-top: -8px;
+}
+
+.kcFormOptionsClass {
+  margin-bottom: 12px;
+}
+
+/* Keycloak leaves these in the page when they have nothing to show. */
+:is(.kcFormSettingClass, .kcFormOptionsClass, .kcFormOptionsWrapperClass, #kc-form-options):not(
+  :has(a, input)
+) {
+  display: none;
+}
+
+/* Buttons */
+
+.form-actions,
+#kc-form-buttons,
+.kcFormButtonsWrapperClass {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kcButtonClass,
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 20px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: center;
+  background: transparent;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+
+  &:hover {
+    color: var(--text);
+    text-decoration: none;
+    background: var(--raised);
+    border-color: var(--muted);
+  }
+
+  &:focus-visible {
+    outline-offset: 3px;
+  }
+}
+
+.kcButtonPrimaryClass,
+.btn-primary {
+  color: var(--ink);
+  background: var(--primary);
+  border-color: transparent;
+
+  &:hover {
+    color: var(--ink);
+    background: var(--primary-bright);
+    border-color: transparent;
+  }
+
+  &:active {
+    background: var(--primary-pressed);
+  }
+}
+
+.kcButtonClass:disabled {
+  color: var(--muted);
+  background: var(--raised);
+  border-color: var(--border-strong);
+  cursor: not-allowed;
+}
+
+/* Alerts. Keycloakify's pages also use .alert and .pf-c-alert for their own warnings. */
+
+.alert,
+.pf-c-alert {
+  --tone: var(--warning);
+  --icon: var(--icon-alert);
+  position: relative;
+  padding: 12px 14px 12px 44px;
+  line-height: 22px;
+  background: color-mix(in srgb, var(--tone) 10%, var(--canvas));
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--canvas));
+  border-radius: var(--radius);
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 13px;
+    left: 14px;
+    width: 20px;
+    height: 20px;
+    background: var(--tone);
+    mask: var(--icon) center / contain no-repeat;
+  }
+}
+
+.alert-error {
+  --tone: var(--danger);
+}
+
+.alert-success {
+  --tone: var(--primary);
+  --icon: var(--icon-check);
+}
+
+.alert-info {
+  --tone: var(--info);
+  --icon: var(--icon-info);
+}
+
+.content > .alert + * {
+  margin-top: 24px;
+}
+
+/* Large choices: sign-in methods and authenticator devices */
+
+.kcSelectAuthListClass {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kcSelectAuthListItemClass,
+label.kcLoginOTPListClass {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px;
+  font-size: 15px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--raised);
+    border-color: var(--muted);
+  }
+}
+
+.kcSelectAuthListItemHeadingClass,
+.kcLoginOTPListItemTitleClass {
+  font-weight: 600;
+}
+
+.kcSelectAuthListItemDescriptionClass {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* ---------- 4. Page-specific patches ---------- */
+
+/* Pages with a sentence above the form: leave room before the buttons. */
+:is(p, ul, ol, #kc-link-text, #kc-delete-text, #kc-terms-text) + form {
+  margin-top: 32px;
+}
+
+/* info, error and logout-confirm: a sentence close to the title, then one button. */
+.content:has(#kc-info-message, #kc-error-message, #instruction1) {
+  margin-top: 16px;
+}
+
+:is(#kc-info-message, #kc-error-message) p + p {
+  margin-top: 32px;
+}
+
+#kc-info-message a,
+#backToApplication {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  color: var(--ink);
+  background: var(--primary);
+  border-radius: var(--radius);
+
+  &:hover {
+    text-decoration: none;
+    background: var(--primary-bright);
+  }
+}
+
+/* logout-confirm: staying signed in is the second choice, so it gets the outlined button. */
+#kc-logout-confirm #kc-info-message a {
+  margin-top: 12px;
+  font-size: 16px;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--field-border);
+
+  &:hover {
+    background: var(--raised);
+    border-color: var(--muted);
+  }
+}
+
+/* webauthn-error, webauthn-register, login-idp-link-confirm: two buttons without a shared row. */
+.kcFormGroupClass > .kcButtonClass + .kcButtonClass,
+.kcButtonClass + form {
+  margin-top: 12px;
+}
+
+/* login-password: a line above the only field. */
+#kc-form-login hr {
+  display: none;
+}
+
+/* login-reset-password: the link and the button share a row meant for a wide form. */
+.kcFormSettingClass:has(> #kc-form-buttons) {
+  flex-direction: column;
+}
+
+/* code: a paragraph is used as the label. */
+#kc-code p {
+  margin-bottom: 6px;
+}
+
+/* login-config-totp */
+#kc-totp-secret-qr-code {
+  display: block;
+  margin-block: 12px;
+  border-radius: var(--radius);
+
+  & + br {
+    display: none;
+  }
+}
+
+/* The star is next to the label here instead of inside it. */
+.kcLabelClass:has(+ .required) {
+  display: inline-block;
+}
+
+/* login-otp and login-reset-otp: the radio button sits inside the box of its device. */
+input.kcLoginOTPListClass,
+.kcLoginOTPListInputClass {
+  position: absolute;
+  margin: 18px 14px;
+}
+
+label.kcLoginOTPListClass {
+  margin-bottom: 12px;
+  padding-left: 46px;
+}
+
+/* On login-reset-otp every label points at the first device, so a click would remove the wrong
+   one. Only the radio button itself works until Keycloakify fixes this. */
+#kc-otp-reset-form label {
+  pointer-events: none;
+}
+
+#kc-otp-reset-form p {
+  margin-bottom: 12px;
+}
+
+/* login-idp-link-confirm-override: the page uses line breaks for spacing. */
+form:has(> #confirmOverride) {
+  display: block;
+
+  br {
+    display: none;
+  }
+
+  button {
+    margin-top: 32px;
+  }
+}
+
+/* login-recovery-authn-code-config */
+.pf-screen-reader {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.pf-c-alert__title {
+  font-size: 15px;
+}
+
+/* The codes already carry their own numbers. */
+.kcRecoveryCodesList {
+  margin-block: 24px;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.kcRecoveryCodesActions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+/* Print, Download and Copy, and the list on select-organization: plain outlined buttons. */
+.kcRecoveryCodesActions button,
+#kc-user-organizations button {
+  width: 100%;
+  min-height: 48px;
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--raised);
+    border-color: var(--muted);
+  }
+}
+
+/* select-organization */
+#kc-user-organizations {
+  h2 {
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  ul {
+    margin-top: 16px;
+    padding: 0;
+    list-style: none;
+  }
+
+  li + li {
+    margin-top: 12px;
+  }
+}
+
+/* delete-account-confirm: inline styles that only fit Keycloak's own layout. */
+.form-actions {
+  .alert {
+    margin-bottom: 0 !important;
+  }
+
+  ul {
+    color: inherit !important;
+  }
+
+  #kc-form-buttons {
+    margin-top: 12px;
+  }
+
+  button {
+    margin-left: 0 !important;
+  }
+}
+
+/* ---------- 5. Mobile ---------- */
+
+@media (max-width: 899px) {
+  .page {
+    width: auto;
+    max-width: calc(var(--column) + 48px);
+    margin-inline: auto;
+    padding: 28px 24px 48px;
+  }
+
+  .logo {
+    width: 142px;
+  }
+
+  h1 {
+    margin-top: 156px;
+    font-size: 30px;
+    line-height: 36px;
+  }
+
+  .content {
+    margin-top: 24px;
+  }
+
+  /* Only the bottom right part of the S shows, above the title. */
+  .art {
+    position: absolute;
+    inset: 0 0 auto;
+    width: auto;
+    height: 184px;
+    overflow: hidden;
+  }
+
+  .art svg {
+    position: absolute;
+    top: -156px;
+    right: -70px;
+    width: 330px;
+  }
+
+  .art image {
+    transform: scale(2.2);
+  }
+
+  .art-edge {
+    stroke-width: 3.2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

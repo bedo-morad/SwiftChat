@@ -1,0 +1,43 @@
+@let links = kcContext.client.attributes;
+
+<ng-template #headerNode>{{ i18n.msgStr('oauthGrantTitle', clientName) }}</ng-template>
+
+<p>{{ i18n.msgStr('oauthGrantRequest') }}</p>
+<ul>
+  @for (scope of kcContext.oauth.clientScopesRequested; track scope) {
+    <li>
+      {{ i18n.advancedMsgStr(scope.consentScreenText) }}
+      @if (scope.dynamicScopeParameter) {
+        : <b>{{ scope.dynamicScopeParameter }}</b>
+      }
+    </li>
+  }
+</ul>
+@if (links['tosUri'] || links['policyUri']) {
+  <p>
+    {{ i18n.msgStr('oauthGrantInformation', clientName) }}
+    @if (links['tosUri']) {
+      {{ i18n.msgStr('oauthGrantReview') }}
+      <a target="_blank" [href]="links['tosUri']">{{ i18n.msgStr('oauthGrantTos') }}</a>
+    }
+    @if (links['policyUri']) {
+      {{ i18n.msgStr('oauthGrantReview') }}
+      <a target="_blank" [href]="links['policyUri']">{{ i18n.msgStr('oauthGrantPolicy') }}</a>
+    }
+  </p>
+}
+<form class="form-actions" method="post" [action]="kcContext.url.oauthAction">
+  <input type="hidden" name="code" [value]="kcContext.oauth.code" />
+  <input
+    class="kcButtonClass kcButtonPrimaryClass"
+    type="submit"
+    name="accept"
+    [value]="i18n.msgStr('doYes')"
+  />
+  <input
+    class="kcButtonClass kcButtonDefaultClass"
+    type="submit"
+    name="cancel"
+    [value]="i18n.msgStr('doNo')"
+  />
+</form>
