@@ -166,7 +166,7 @@ docker compose up -d --build keycloak
 
 ### Realm settings
 
-`SwiftChat-Login/keycloak/SwiftChat-realm.json` sets up the realm and client. Keycloak reads it only when the realm does not exist yet. After editing the file, either make the same change in the admin console or start fresh. After 5 wrong passwords in a row an account is locked for a minute, and longer if it continues, up to 15 minutes. The login page does not say so, because that would reveal that the account exists.
+`SwiftChat-Login/keycloak/SwiftChat-realm.json` sets up the realm and client. Keycloak reads it only when the realm does not exist yet. After editing the file, either make the same change in the admin console or start fresh. After 5 wrong passwords in a row an account is locked for a minute, and longer if it continues, up to 15 minutes. Two wrong passwords within a second also lock it for a minute. The login page does not say so, because that would reveal that the account exists.
 
 ### Existing Keycloak containers
 
