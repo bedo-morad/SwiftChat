@@ -168,7 +168,6 @@ export class Main implements OnInit, OnDestroy {
 
   protected chatSelected(chatResponse: ChatResponse) {
     this.cancelEdit(true);
-    this.closeImageViewer();
     this.cancelRecording();
     this.revokeLocalAudioUrls();
     this.lastTypingSentAt = 0;
@@ -176,6 +175,11 @@ export class Main implements OnInit, OnDestroy {
     const selectedChat = knownChat
       ? {...chatResponse, favoritedAt: knownChat.favoritedAt ?? chatResponse.favoritedAt}
       : chatResponse;
+    if (selectedChat.id !== this.selectedChat().id) {
+      // Do not show the previous chat's messages under the new contact while
+      // loading. This also closes the image viewer, whose image is now gone.
+      this.chatMessages.set([]);
+    }
     this.selectedChat.set(selectedChat);
     this.pinnedMessageId.set(selectedChat.pinnedMessageId ?? null);
     this.highlightedMessageId.set(null);
@@ -225,7 +229,10 @@ export class Main implements OnInit, OnDestroy {
       'chatId': chatId,
     }).subscribe({
       next: (messages) => {
-        this.chatMessages.set(messages);
+        // A slow response must not replace the messages of a chat opened since.
+        if (this.selectedChat().id === chatId) {
+          this.chatMessages.set(messages);
+        }
       }
     })
   }

@@ -1222,11 +1222,38 @@ describe('Main', () => {
       expect(text('.viewer-counter')).toBe('1 of 2');
     });
 
-    it('closes when the chat changes', async () => {
+    it('closes and drops the old messages when the chat changes, before the new ones load', async () => {
+      const pending = new Subject<any>();
+      const request = vi.spyOn(messageService, 'getMessagesByChatId').mockReturnValue(pending);
       await open(41);
       openConversation(root, 'Alan Turing');
       await settle();
       expect(dialog()).toBeNull();
+      expect(root.querySelectorAll('.message-row')).toHaveLength(0);
+
+      pending.next([image(51)]);
+      await settle();
+      expect(chatButton(51)!.getAttribute('aria-label')).toContain('Alan Turing');
+      request.mockRestore();
+    });
+
+    it('keeps the messages when the same chat is selected again', async () => {
+      const request = vi.spyOn(messageService, 'getMessagesByChatId').mockReturnValue(new Subject<any>());
+      openConversation(root, 'Ada Lovelace');
+      await settle();
+      expect(chatButton(41)).toBeTruthy();
+      request.mockRestore();
+    });
+
+    it('ignores a slow response for a chat that is no longer open', async () => {
+      const slow = new Subject<any>();
+      const request = vi.spyOn(messageService, 'getMessagesByChatId').mockReturnValueOnce(slow);
+      openConversation(root, 'Alan Turing');
+      openConversation(root, 'Ada Lovelace');
+      slow.next([image(51)]);
+      await settle();
+      expect(chatButton(51)).toBeNull();
+      request.mockRestore();
     });
 
     it('keeps Escape in the viewer away from an open message editor', async () => {
