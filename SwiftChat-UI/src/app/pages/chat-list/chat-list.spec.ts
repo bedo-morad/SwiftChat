@@ -155,6 +155,21 @@ describe('ChatList', () => {
     expect(preview).not.toContain('undefined');
   });
 
+  it('shows an image icon for Attachment and a microphone icon for Voice message previews', () => {
+    setChats([
+      chat({ id: 'chat-img', name: 'Image Person', lastMessage: 'Attachment' }),
+      chat({ id: 'chat-voice', name: 'Voice Person', lastMessage: 'Voice message' }),
+      chat({ id: 'chat-text', name: 'Text Person', lastMessage: 'Hello' }),
+    ]);
+
+    const rows = Array.from(root.querySelectorAll<HTMLElement>('.conversation-row'));
+    const byName = (name: string) => rows.find(row => normalize(row.querySelector('.row-name')?.textContent) === name);
+    expect(byName('Image Person')?.querySelector('.row-preview .fa-image')).toBeTruthy();
+    expect(byName('Voice Person')?.querySelector('.row-preview .fa-microphone')).toBeTruthy();
+    expect(byName('Text Person')?.querySelector('.row-preview .preview-media-icon')).toBeNull();
+    expect(normalize(byName('Voice Person')?.querySelector('.row-preview')?.textContent)).toBe('Voice message');
+  });
+
   it('shows the number of unread conversations on the Unread chip', () => {
     setChats([
       UNREAD_ONE,

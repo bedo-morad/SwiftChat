@@ -48,7 +48,15 @@
         @if (pinnedMessage(); as pinned) {
           <button class="pinned-banner" type="button" (click)="jumpToPinnedMessage()"
                   [attr.aria-label]="'Jump to pinned message: ' + pinnedSnippet(pinned)">
-            <span class="pinned-icon" aria-hidden="true"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i></span>
+            <span class="pinned-icon" aria-hidden="true">
+              @if (pinned.type === 'AUDIO') {
+                <i class="fa-solid fa-microphone pinned-kind-icon" aria-hidden="true"></i>
+              } @else if (pinned.type === 'IMAGE') {
+                <i class="fa-solid fa-image pinned-kind-icon" aria-hidden="true"></i>
+              } @else {
+                <i class="fa-solid fa-thumbtack" aria-hidden="true"></i>
+              }
+            </span>
             <span class="pinned-copy">
               <span class="pinned-label">PINNED MESSAGE</span>
               <span class="pinned-snippet">{{ pinnedSnippet(pinned) }}</span>
@@ -59,7 +67,7 @@
         <div #scrollableDiv class="message-stream" aria-live="polite" (click)="closeMessageMenu()">
           @for (message of chatMessages(); track message.id ?? $index) {
             <article class="message-row" [class.self-message]="isSelfMessage(message)" [attr.id]="message.id != null ? 'message-' + message.id : null" [attr.data-message-id]="message.id">
-              <div class="message-bubble" [class.has-open-menu]="isMenuFor(message)" [class.pinned-highlight]="highlightedMessageId() === message.id">
+              <div class="message-bubble" [class.has-open-menu]="isMenuFor(message)" [class.has-media]="message.type !== 'TEXT' && message.type !== 'AUDIO' && !!message.media" [class.pinned-highlight]="highlightedMessageId() === message.id">
                 @if (isEditing(message)) {
                   <div class="message-editor" (click)="$event.stopPropagation()">
                     <span class="message-editor-label">EDITING</span>
@@ -106,7 +114,7 @@
                 </footer>
                 }
                 @if (isMenuFor(message)) {
-                  <div class="message-menu" [class.menu-above]="menuAbove()" role="menu" aria-label="Message actions"
+                  <div class="message-menu" [class.menu-above]="menuAbove()" [class.menu-left]="!isSelfMessage(message)" role="menu" aria-label="Message actions"
                        (click)="$event.stopPropagation()">
                     @if (isSelfMessage(message) && message.type === 'TEXT') {
                       <button class="message-menu-item edit-item" type="button" role="menuitem"

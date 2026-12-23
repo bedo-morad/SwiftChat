@@ -889,7 +889,7 @@ describe('Main', () => {
     expect(root.querySelector('.pinned-banner')).toBeNull();
   });
 
-  it('renders Photo and Voice message snippets for pinned media', () => {
+  it('renders Attachment and Voice message snippets with kind icons for pinned media', () => {
     const root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     openConversation(root, 'Ada Lovelace');
@@ -902,11 +902,86 @@ describe('Main', () => {
 
     component.pinnedMessageId.set(21);
     fixture.detectChanges();
-    expect(normalize(root.querySelector('.pinned-snippet')?.textContent)).toBe('Photo');
+    expect(normalize(root.querySelector('.pinned-snippet')?.textContent)).toBe('Attachment');
+    expect(root.querySelector('.pinned-banner .pinned-icon .fa-image')).toBeTruthy();
 
     component.pinnedMessageId.set(22);
     fixture.detectChanges();
     expect(normalize(root.querySelector('.pinned-snippet')?.textContent)).toBe('Voice message');
+    expect(root.querySelector('.pinned-banner .pinned-icon .fa-microphone')).toBeTruthy();
+  });
+
+  it('renders no banner element in an empty chat or a chat with messages but no pin, composer present', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openConversation(root, 'Ada Lovelace');
+    component.selectedChat.set({ ...CHATS[0], senderId: 'current-user', recipientId: 'other-user' });
+    component.chatMessages.set([]);
+    fixture.detectChanges();
+    expect(root.querySelector('.pinned-banner')).toBeNull();
+    expect(root.querySelector('.composer .message-input')).toBeTruthy();
+
+    component.chatMessages.set(
+      Array.from({length: 40}, (_, i) => ({
+        id: 100 + i, senderId: 'other-user', recipientId: 'current-user',
+        content: `message ${i}`, type: 'TEXT', state: 'SEEN', createdAt: OWN_MESSAGE.createdAt,
+      }) as any),
+    );
+    fixture.detectChanges();
+    expect(root.querySelector('.pinned-banner')).toBeNull();
+    expect(root.querySelectorAll('.message-row').length).toBe(40);
+    expect(root.querySelector('.composer .message-input')).toBeTruthy();
+  });
+
+  it('anchors a received menu to the left and an own menu to the right', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    triggerForRow(root, '12').click();
+    fixture.detectChanges();
+    expect(root.querySelector('.message-row[data-message-id="12"] .message-menu')?.classList.contains('menu-left')).toBe(true);
+    (component as any).closeMessageMenu();
+    fixture.detectChanges();
+
+    triggerForRow(root, '11').click();
+    fixture.detectChanges();
+    expect(root.querySelector('.message-row[data-message-id="11"] .message-menu')?.classList.contains('menu-left')).toBe(false);
+  });
+
+  it('opening and closing the menu preserves the stream scroll position exactly', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    const stream = root.querySelector('.message-stream') as HTMLElement;
+    Object.defineProperty(stream, 'scrollHeight', {configurable: true, get: () => 9999});
+    stream.scrollTop = 123;
+    fixture.detectChanges();
+    expect(stream.scrollTop).toBe(123);
+
+    messageTrigger(root).click();
+    fixture.detectChanges();
+    expect(stream.scrollTop).toBe(123);
+
+    messageTrigger(root).click();
+    fixture.detectChanges();
+    expect(stream.scrollTop).toBe(123);
+  });
+
+  it('marks image bubbles has-media and leaves text bubbles unmarked', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openConversation(root, 'Ada Lovelace');
+    component.selectedChat.set({ ...CHATS[0], senderId: 'current-user', recipientId: 'other-user' });
+    component.chatMessages.set([
+      { id: 31, senderId: 'current-user', recipientId: 'other-user', type: 'IMAGE', media: 'abc', state: 'SEEN', createdAt: OWN_MESSAGE.createdAt } as any,
+      { id: 32, senderId: 'other-user', recipientId: 'current-user', type: 'IMAGE', media: 'def', state: 'SEEN', createdAt: OWN_MESSAGE.createdAt } as any,
+      { ...OWN_MESSAGE },
+    ]);
+    fixture.detectChanges();
+    expect(root.querySelector('.message-row[data-message-id="31"] .message-bubble')?.classList.contains('has-media')).toBe(true);
+    expect(root.querySelector('.message-row[data-message-id="32"] .message-bubble')?.classList.contains('has-media')).toBe(true);
+    expect(root.querySelector('.message-row[data-message-id="11"] .message-bubble')?.classList.contains('has-media')).toBe(false);
   });
 
   it('banner click scrolls to and highlights the pinned message', () => {

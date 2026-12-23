@@ -1,4 +1,4 @@
-import {AfterViewChecked, Component, ElementRef, OnDestroy, OnInit, signal, ViewChild} from '@angular/core';
+import {afterRenderEffect, Component, ElementRef, OnDestroy, OnInit, signal, ViewChild} from '@angular/core';
 import {ChatList} from '../chat-list/chat-list';
 import {ChatResponse} from '../../services/models/chat-response';
 import {ChatService} from '../../services/services/chat.service';
@@ -37,7 +37,7 @@ const RECORDING_TICK_MS = 250;
   templateUrl: './main.html',
   styleUrls: ['./main.scss', './message-actions.scss'],
 })
-export class Main implements OnInit, OnDestroy, AfterViewChecked {
+export class Main implements OnInit, OnDestroy {
 
   chats = signal<Array<ChatResponse>>([]);
   selectedChat = signal<ChatResponse>({});
@@ -56,6 +56,9 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   highlightedMessageId = signal<number | null>(null);
   editDraft = '';
   private suppressScrollUntil = 0;
+  // Key of the chat/message-list state we last auto-scrolled for. Opening/closing
+  // the message menu (or any other unrelated change) must not move the stream.
+  private lastAutoScrollKey = '';
   private highlightTimer: ReturnType<typeof setTimeout> | null = null;
   recordingState = signal<'idle' | 'recording' | 'paused' | 'limit'>('idle');
   recordingElapsedMs = signal(0);
@@ -88,10 +91,24 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     private messageService: MessageService,
     private toast: ToastService
   ) {
-  }
-
-  ngAfterViewChecked(): void {
-    this.scrollBottom();
+    // Auto-scroll only when the conversation or its message list actually changes
+    // (open/switch chat, new/removed message). Previously ngAfterViewChecked ran
+    // scrollBottom() on every change detection, so merely opening the ⋯ menu
+    // (a signal change) jumped the stream to the bottom. This effect tracks only
+    // selectedChat/chatMessages, so menu open/close never re-triggers it.
+    afterRenderEffect(() => {
+      const chatId = this.selectedChat().id ?? '';
+      const messages = this.chatMessages();
+      if (!this.scrollableDiv?.nativeElement) {
+        return;
+      }
+      const lastId = messages[messages.length - 1]?.id ?? '';
+      const key = `${chatId}|${messages.length}|${lastId}`;
+      if (key !== this.lastAutoScrollKey) {
+        this.lastAutoScrollKey = key;
+        this.scrollBottom();
+      }
+    });
   }
 
   ngOnDestroy(): void {
@@ -243,7 +260,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
 
   protected pinnedSnippet(message: MessageResponse): string {
     if (message.type === 'IMAGE') {
-      return 'Photo';
+      return 'Attachment';
     }
     if (message.type === 'AUDIO') {
       return 'Voice message';
@@ -338,7 +355,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     setTimeout(() => {
       const textarea = this.editTextarea?.nativeElement;
       if (textarea) {
-        textarea.focus();
+        textarea.focus({preventScroll: true});
         textarea.select();
       }
     }, 0);
@@ -430,7 +447,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   protected openDeleteConfirm(message: MessageResponse): void {
     this.closeMessageMenu();
     this.deleteCandidate.set(message);
-    setTimeout(() => this.deleteCancelButton?.nativeElement.focus(), 0);
+    setTimeout(() => this.deleteCancelButton?.nativeElement.focus({preventScroll: true}), 0);
   }
 
   protected cancelDelete(): void {

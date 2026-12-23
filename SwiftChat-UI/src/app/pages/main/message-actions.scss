@@ -1,4 +1,5 @@
 .pinned-banner {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -100,6 +101,11 @@
   }
 }
 
+// The open menu's bubble must stack above neighbouring bubbles/panes.
+.message-bubble.has-open-menu {
+  z-index: 30;
+}
+
 .message-menu {
   position: absolute;
   right: 0;
@@ -136,6 +142,20 @@
       bottom: -7px;
       border-bottom: 1px solid var(--swift-border-strong);
       border-right: 1px solid var(--swift-border-strong);
+    }
+  }
+
+  // Received bubbles sit at the stream's left edge: anchoring the menu to the
+  // bubble's right edge (`right: 0`) pushed it left past the stream, where the
+  // stream's overflow clipped it behind the chat-list pane. Anchor left instead
+  // so the menu extends rightwards into the chat panel, fully visible.
+  &.menu-left {
+    left: 0;
+    right: auto;
+
+    &::before {
+      left: 30px;
+      right: auto;
     }
   }
 }
