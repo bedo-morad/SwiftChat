@@ -143,6 +143,7 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  outline: none;
   padding: clamp(18px, 3vw, 38px);
   background: #0a0a0a;
   scrollbar-color: var(--swift-border-strong) transparent;
@@ -232,6 +233,43 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
   object-fit: contain;
 }
 
+.message-image-button {
+  position: relative;
+  display: block;
+  width: min(320px, 100%);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: zoom-in;
+
+  &:focus-visible {
+    outline: 2px solid var(--swift-primary);
+    outline-offset: 2px;
+  }
+
+  &:is(:hover, :focus-visible) .message-image-badge {
+    opacity: 1;
+  }
+}
+
+.message-image-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--swift-border-strong);
+  border-radius: var(--swift-radius);
+  background: var(--swift-control);
+  color: var(--swift-text);
+  font-size: 14px;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
 .message-meta {
   display: flex;
   align-items: center;
@@ -240,6 +278,10 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
   margin-top: 4px;
   color: var(--swift-text-muted);
   font-size: 0.66rem;
+
+  .has-media > & {
+    margin-top: 8px;
+  }
 }
 
 .seen-state {

@@ -3,6 +3,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { ToastService } from '../../utils/toast/toast-service';
 
 import { Main } from './main';
+import { stubViewerDom } from './image-viewer/image-viewer.testing';
 import { ChatResponse } from '../../services/models/chat-response';
 import { ChatService } from '../../services/services/chat.service';
 import { MessageService } from '../../services/services/message.service';
@@ -1093,5 +1094,150 @@ describe('Main', () => {
     expect(chatService.getChatsByRecipientId.mock.calls.length).toBeGreaterThan(callsBefore);
     expect(component.chats().map(chat => chat.id)).toEqual(['chat-1', 'chat-2']);
     expect(component.chats().find(chat => chat.id === 'chat-1')?.unreadCount).toBe(2);
+  });
+
+  describe('image viewer', () => {
+    const image = (id: number, own = false): any => ({
+      id,
+      senderId: own ? 'current-user' : 'other-user',
+      recipientId: own ? 'other-user' : 'current-user',
+      type: 'IMAGE',
+      media: btoa(`image ${id}`),
+      state: 'SEEN',
+      createdAt: '2026-01-01T10:00:00',
+    });
+    let root: HTMLElement;
+
+    beforeEach(async () => {
+      stubViewerDom({ width: 800, height: 600 });
+      root = fixture.nativeElement;
+      document.body.appendChild(root);
+      openChatWithMessages(root);
+      component.chatMessages.set([{ ...OWN_MESSAGE }, image(41), image(42, true), image(43)]);
+      await settle();
+      [41, 42, 43].forEach(id => load(id));
+      await settle();
+    });
+
+    afterEach(() => root.remove());
+
+    async function settle(): Promise<void> {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      fixture.detectChanges();
+    }
+
+    const chatImage = (id: number) =>
+      root.querySelector<HTMLImageElement>(`[data-message-id="${id}"] .message-media`)!;
+    const chatButton = (id: number) =>
+      root.querySelector<HTMLButtonElement>(`[data-message-id="${id}"] .message-image-button`);
+    const dialog = () => root.querySelector<HTMLDialogElement>('dialog.viewer');
+    const text = (selector: string) => normalize(dialog()!.querySelector(selector)?.textContent);
+
+    function load(id: number): void {
+      Object.defineProperties(chatImage(id), {
+        naturalWidth: { value: 1600, configurable: true },
+        naturalHeight: { value: 900, configurable: true },
+      });
+      chatImage(id).dispatchEvent(new Event('load'));
+    }
+
+    async function open(id: number): Promise<void> {
+      chatButton(id)!.focus();
+      chatButton(id)!.click();
+      await settle();
+    }
+
+    it('names the chat image buttons after their sender and time', () => {
+      expect(chatButton(41)!.getAttribute('aria-label')).toBe('Open image from Ada Lovelace, 1 Jan 2026, 10:00');
+      expect(chatButton(42)!.getAttribute('aria-label')).toBe('Open your image, 1 Jan 2026, 10:00');
+    });
+
+    it('opens received and own images with the right sender', async () => {
+      await open(41);
+      expect(dialog()!.open).toBe(true);
+      expect(text('.viewer-sender')).toBe('Ada Lovelace');
+      expect(text('.viewer-counter')).toBe('1 of 3');
+      dialog()!.close();
+      await settle();
+
+      await open(42);
+      expect(text('.viewer-sender')).toBe('You');
+      expect(text('.viewer-counter')).toBe('2 of 3');
+    });
+
+    it('moves focus to the close button and back to the image that opened it', async () => {
+      await open(42);
+      expect(document.activeElement?.classList).toContain('viewer-close');
+
+      dialog()!.querySelector<HTMLButtonElement>('.viewer-close')!.click();
+      await settle();
+
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(chatButton(42));
+    });
+
+    it('does not make failed attachments clickable and skips them', async () => {
+      chatImage(42).dispatchEvent(new Event('error'));
+      component.chatMessages.update(messages => [...messages, image(44)]);
+      await settle();
+      chatImage(44).dispatchEvent(new Event('error'));
+      await settle();
+      expect(chatButton(44)).toBeNull();
+      expect(chatImage(44).getAttribute('alt')).toBe('Shared attachment');
+
+      await open(43);
+      expect(text('.viewer-counter')).toBe('3 of 3');
+      expect(dialog()!.querySelector('.viewer-arrow.next')).toBeNull();
+    });
+
+    it('does not count an attachment before it has loaded', async () => {
+      component.chatMessages.update(messages => [...messages, image(44)]);
+      await open(43);
+      expect(text('.viewer-counter')).toBe('3 of 3');
+
+      load(44);
+      await settle();
+      expect(text('.viewer-counter')).toBe('3 of 4');
+      expect(dialog()!.querySelector('.viewer-arrow.next')).toBeTruthy();
+    });
+
+    it('closes when the open image is deleted and focuses the conversation', async () => {
+      await open(42);
+      (component as any).handleNotification({ type: 'DELETED', chatId: 'chat-1', messageId: 42 });
+      await settle();
+
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(root.querySelector('.message-stream'));
+    });
+
+    it('stays on the open image when another one is deleted or messages are marked seen', async () => {
+      await open(42);
+      (component as any).handleNotification({ type: 'DELETED', chatId: 'chat-1', messageId: 41 });
+      (component as any).handleNotification({ type: 'SEEN', chatId: 'chat-1' });
+      await settle();
+
+      expect(text('.viewer-sender')).toBe('You');
+      expect(text('.viewer-counter')).toBe('1 of 2');
+    });
+
+    it('closes when the chat changes', async () => {
+      await open(41);
+      openConversation(root, 'Alan Turing');
+      await settle();
+      expect(dialog()).toBeNull();
+    });
+
+    it('keeps Escape in the viewer away from an open message editor', async () => {
+      (component as any).startEdit(OWN_MESSAGE);
+      await settle();
+      await open(41);
+
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+
+      expect(component.editingMessageId()).toBe(11);
+    });
   });
 });
