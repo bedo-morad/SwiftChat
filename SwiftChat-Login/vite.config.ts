@@ -7,7 +7,7 @@ export default defineConfig({
     mainFields: ['module'],
   },
   plugins: [
-    angular({ tsconfig: 'tsconfig.json' }),
+    angular({ tsconfig: 'tsconfig.json', disableTypeChecking: false }),
     keycloakify({
       themeName: 'swiftchat',
       accountThemeImplementation: 'none',
