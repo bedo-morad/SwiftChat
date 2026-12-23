@@ -276,6 +276,13 @@ export class Main implements OnInit, OnDestroy {
     }
   }
 
+  /** Enter held on the viewer's close button repeats here once focus returns, and would reopen it. */
+  protected ignoreHeldEnter(event: Event): void {
+    if ((event as KeyboardEvent).repeat) {
+      event.preventDefault();
+    }
+  }
+
   protected closeImageViewer(): void {
     const openedFrom = this.openImageId();
     if (openedFrom == null) {

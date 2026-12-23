@@ -159,8 +159,9 @@ export class ImageViewer {
   }
 
   protected onKeydown(event: KeyboardEvent): void {
-    // A held Enter would otherwise open, close and reopen the viewer, or bounce
-    // between the arrows when focus moves from one to the other.
+    // Enter held on a chat image would otherwise close the viewer it just opened,
+    // because focus moves to the close button. Enter held on an arrow would bounce
+    // at the last image, because focus moves to the other arrow.
     if (event.key === 'Enter' && event.repeat) {
       event.preventDefault();
       return;
