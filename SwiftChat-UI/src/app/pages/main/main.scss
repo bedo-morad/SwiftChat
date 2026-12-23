@@ -218,10 +218,11 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
 
 .message-media {
   display: block;
-  // Natural image size, capped — not width:100% of a bubble whose width the
-  // image itself determines (circular, inflated the bubble past the image).
-  width: auto;
-  max-width: min(320px, 100%);
+  // Definite capped width: with width:auto + max-width:% the img's intrinsic
+  // size (e.g. 1280px) inflates the fit-content bubble, then the img renders
+  // small inside a huge bubble. width:min() makes its preferred width 320px.
+  width: min(320px, 100%);
+  max-width: 100%;
   max-height: 380px;
   border-radius: 6px;
   object-fit: contain;
