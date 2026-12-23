@@ -78,6 +78,7 @@ flowchart LR
 - Real-time text and image notifications through the SockJS/STOMP subscription
 - Presence, unread counts, timestamps, and sent/seen indicators
 - Per-user chat favorites with an All/Unread/Favorites conversation filter
+- Pin one message per chat with a banner under the chat header; any participant can pin or unpin, and tapping the banner jumps to the pinned message
 - Image attachments and emoji interaction
 - Responsive messaging workspace
 
@@ -153,6 +154,8 @@ The typed Angular client under `SwiftChat-UI/src/app/services/` is manually main
 | `PATCH` | `/api/v1/messages` | Mark received chat messages as seen |
 | `PATCH` | `/api/v1/messages/{messageId}` | Edit a text message sent by the authenticated user; JSON body `{ "content": "..." }`, returns the updated message with `editedAt`, or a uniform `404` for a missing message or a non-sender |
 | `DELETE` | `/api/v1/messages/{messageId}` | Delete a message sent by the authenticated user for everyone; returns `204`, or a uniform `404` for a missing message or a non-sender |
+| `POST` | `/api/v1/messages/{messageId}/pin` | Pin a message for the chat (participants only; replaces any current pin); returns `{chatId, pinnedMessageId}`, or a uniform `404` for a missing message or a non-participant |
+| `DELETE` | `/api/v1/messages/{messageId}/pin` | Unpin that message if it is the chat's current pin; returns the current `{chatId, pinnedMessageId}`, or a uniform `404` for a missing message or a non-participant |
 | SockJS/STOMP | `/ws` | Establish the real-time notification channel |
 
 ## Repository Structure
