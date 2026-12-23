@@ -27,9 +27,9 @@ The core user workflow is: authenticate, view or choose a contact, create or ope
 ## Capabilities and Constraints
 
 - Authenticated one-to-one conversations between registered users are the confirmed product scope. Group conversations are not part of the product claim.
-- Implemented capabilities include contact discovery, idempotent chat creation, text messaging, attachment upload, a full-screen image viewer, message history, unread counts, chat filters, chat favorites, sent/seen state, presence, emoji entry, and real-time message notifications.
+- Implemented capabilities include sign-in and registration on pages that match the app, contact discovery, idempotent chat creation, text messaging, attachment upload, a full-screen image viewer, message history, unread counts, chat filters, chat favorites, sent/seen state, presence, emoji entry, and real-time message notifications.
 - Search, voice recording, and complete audio/video handling are not confirmed capabilities even where the interface or domain model hints at them.
-- The current environment is development-oriented: service URLs are local, Keycloak realm setup is manual, media uses local disk, collection endpoints are unpaginated, and database schema updates are managed by Hibernate.
+- The current environment is development-oriented: service URLs are local, Keycloak runs in development mode with a realm imported on first start, media uses local disk, collection endpoints are unpaginated, and database schema updates are managed by Hibernate.
 - The interface and product copy are currently English. No durable localization commitment has been established.
 
 ## Brand Commitments
@@ -41,6 +41,7 @@ The confirmed product name is **SwiftChat**. Product language should be direct a
 - The working Angular product surface is under `SwiftChat-UI/src/app/pages/`.
 - The Spring Boot API and real-time implementation are under `SwiftChat/src/main/java/com/SwiftChat/SwiftChat/`.
 - Existing product assets are in `SwiftChat-UI/public/` and `Media/`, including banners, icons, a favicon, a background, and a default user image.
+- The Keycloak login pages, realm file and image are under `SwiftChat-Login/`.
 - Local infrastructure is defined in `docker-compose.yml`; backend runtime settings are in `SwiftChat/src/main/resources/application.yaml`.
 - No testimonials, customer claims, adoption metrics, pricing, production deployment proof, or third-party endorsements are available and future work must not fabricate them.
 
