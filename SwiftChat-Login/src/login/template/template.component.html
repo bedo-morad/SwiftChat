@@ -46,7 +46,7 @@
       <p class="required-hint">* {{ i18n.msgStr('requiredFields') }}</p>
     }
 
-    <div class="content">
+    <div class="content" (input)="checkWhileTyping($event)">
       @if (message(); as message) {
         <div class="alert alert-{{ message.type }}">
           <!-- Not Keycloakify's kcSanitize pipe: that one turns Angular's sanitizer off. -->

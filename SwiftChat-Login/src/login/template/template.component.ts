@@ -69,6 +69,22 @@ export class TemplateComponent {
     });
   }
 
+  /**
+   * Keycloakify checks the registration and profile fields when you leave them, so the submit
+   * button would still be disabled when you press Enter in the last one. This checks them on
+   * every keystroke. Errors still wait until you leave the field.
+   */
+  checkWhileTyping(event: Event) {
+    const field = event.target as HTMLElement;
+    if (
+      field.matches(
+        'kc-user-profile-form-fields :is(input, textarea):not([type=checkbox], [type=radio])',
+      )
+    ) {
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
   private showPage(page: Type<unknown>, outlet: ViewContainerRef) {
     outlet.clear();
     const pageRef = outlet.createComponent(page);
