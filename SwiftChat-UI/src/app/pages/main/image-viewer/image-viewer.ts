@@ -35,6 +35,8 @@ interface Drag {
   y: number;
   scrollLeft: number;
   scrollTop: number;
+  /** Aborting it removes the drag's move listener. */
+  listener: AbortController;
 }
 
 /**
@@ -126,6 +128,7 @@ export class ImageViewer {
       observer.observe(this.fitArea().nativeElement);
       destroyRef.onDestroy(() => observer.disconnect());
     });
+    destroyRef.onDestroy(() => this.drag?.listener.abort());
 
     effect(() => {
       if (!this.current()) {
@@ -213,11 +216,17 @@ export class ImageViewer {
     if (event.pointerType !== 'mouse' || event.button !== 0) {
       return;
     }
-    const { scrollLeft, scrollTop } = this.stage().nativeElement;
-    this.drag = { x: event.clientX, y: event.clientY, scrollLeft, scrollTop };
+    this.endDrag();
+    const stage = this.stage().nativeElement;
+    const { scrollLeft, scrollTop } = stage;
+    const listener = new AbortController();
+    this.drag = { x: event.clientX, y: event.clientY, scrollLeft, scrollTop, listener };
+    // Not a template listener: Angular would re-render this component and its
+    // parent, with every message in the chat, on each move.
+    stage.addEventListener('pointermove', move => this.onPointerMove(move), { signal: listener.signal });
   }
 
-  protected onPointerMove(event: PointerEvent): void {
+  private onPointerMove(event: PointerEvent): void {
     if (!this.drag) {
       return;
     }
@@ -244,6 +253,7 @@ export class ImageViewer {
   }
 
   protected endDrag(): void {
+    this.drag?.listener.abort();
     this.drag = null;
     this.dragging.set(false);
   }

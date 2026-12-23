@@ -24,7 +24,7 @@
     <!-- Preventing mousedown keeps focus on the controls and stops native image dragging. -->
     <div #stage class="viewer-stage" tabindex="-1" [class.zoomable]="zoomable()" [class.zoomed]="zoomed()"
          [class.dragging]="dragging()" (click)="onStageClick($event)" (mousedown)="$event.preventDefault()"
-         (pointerdown)="onPointerDown($event)" (pointermove)="onPointerMove($event)"
+         (pointerdown)="onPointerDown($event)"
          (pointerup)="endDrag()" (pointercancel)="endDrag()">
       @for (image of shown(); track image.id) {
         <img class="viewer-image" [src]="'data:image/jpg;base64,' + image.media" [alt]="description()"
