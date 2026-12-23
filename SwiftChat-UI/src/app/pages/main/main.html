@@ -64,7 +64,7 @@
           </button>
         }
 
-        <div #scrollableDiv class="message-stream" aria-live="polite" (click)="closeMessageMenu()">
+        <div #scrollableDiv class="message-stream" tabindex="-1" aria-live="polite" (click)="closeMessageMenu()">
           @for (message of chatMessages(); track message.id ?? $index) {
             <article class="message-row" [class.self-message]="isSelfMessage(message)" [attr.id]="message.id != null ? 'message-' + message.id : null" [attr.data-message-id]="message.id">
               <div class="message-bubble" [class.has-open-menu]="isMenuFor(message)" [class.has-media]="message.type !== 'TEXT' && message.type !== 'AUDIO' && !!message.media" [class.pinned-highlight]="highlightedMessageId() === message.id">
@@ -87,8 +87,19 @@
                   <app-voice-bubble [message]="message" [localUrl]="localAudioUrl(message)"
                                     [sent]="isSelfMessage(message)"/>
                 } @else if (message.media) {
-                  <img class="message-media" [src]="'data:image/jpg;base64,' + message.media"
-                       alt="Shared attachment">
+                  @if (failedImageIds().has(message.id)) {
+                    <img class="message-media" [src]="'data:image/jpg;base64,' + message.media"
+                         alt="Shared attachment">
+                  } @else {
+                    <button class="message-image-button" type="button" aria-haspopup="dialog"
+                            [attr.aria-label]="imageButtonLabel(message)" (click)="openImageViewer(message)">
+                      <img class="message-media" [src]="'data:image/jpg;base64,' + message.media" alt=""
+                           (load)="onImageLoad(message, $event)" (error)="onImageError(message)">
+                      <span class="message-image-badge" aria-hidden="true">
+                        <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
+                      </span>
+                    </button>
+                  }
                 }
                 @if (!isEditing(message)) {
                 <footer class="message-meta">
@@ -253,3 +264,8 @@
     </div>
   }
 </main>
+
+<!-- Outside <main> so that Esc in the viewer never reaches its onEscape() handler. -->
+@if (openImageId(); as imageId) {
+  <app-image-viewer [images]="viewerImages()" [initialId]="imageId" (closed)="closeImageViewer()"/>
+}
