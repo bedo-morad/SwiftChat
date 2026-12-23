@@ -24,6 +24,11 @@ import { setMessagesToSeen } from '../fn/message/set-messages-to-seen';
 import { SetMessagesToSeen$Params } from '../fn/message/set-messages-to-seen';
 import { uploadMessage } from '../fn/message/upload-message';
 import { UploadMessage$Params } from '../fn/message/upload-message';
+import { pinMessage } from '../fn/message/pin-message';
+import { PinMessage$Params } from '../fn/message/pin-message';
+import { unpinMessage } from '../fn/message/unpin-message';
+import { UnpinMessage$Params } from '../fn/message/unpin-message';
+import { PinMessageResponse } from '../models/pin-message-response';
 
 @Injectable({ providedIn: 'root' })
 export class MessageService extends BaseService {
@@ -190,6 +195,36 @@ export class MessageService extends BaseService {
     const resp = this.getMessageMedia$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Blob>): Blob => r.body)
+    );
+  }
+
+  /** Path part for operation `pinMessage()` */
+  static readonly PinMessagePath = '/api/v1/messages/{messageId}/pin';
+
+  pinMessage$Response(params: PinMessage$Params, context?: HttpContext): Observable<StrictHttpResponse<PinMessageResponse>> {
+    const obs = pinMessage(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  pinMessage(params: PinMessage$Params, context?: HttpContext): Observable<PinMessageResponse> {
+    const resp = this.pinMessage$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<PinMessageResponse>): PinMessageResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `unpinMessage()` */
+  static readonly UnpinMessagePath = '/api/v1/messages/{messageId}/pin';
+
+  unpinMessage$Response(params: UnpinMessage$Params, context?: HttpContext): Observable<StrictHttpResponse<PinMessageResponse>> {
+    const obs = unpinMessage(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  unpinMessage(params: UnpinMessage$Params, context?: HttpContext): Observable<PinMessageResponse> {
+    const resp = this.unpinMessage$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<PinMessageResponse>): PinMessageResponse => r.body)
     );
   }
 

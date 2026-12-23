@@ -22,5 +22,7 @@ public class ChatResponse {
     private String recipientId;
     @Schema(nullable = true)
     private LocalDateTime favoritedAt;
+    @Schema(nullable = true)
+    private Long pinnedMessageId;
 
 }

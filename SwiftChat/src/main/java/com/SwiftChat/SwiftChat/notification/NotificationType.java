@@ -8,5 +8,7 @@ public enum NotificationType {
     VIDEO,
     TYPING,
     DELETED,
-    EDIT
+    EDIT,
+    PIN,
+    UNPIN
 }

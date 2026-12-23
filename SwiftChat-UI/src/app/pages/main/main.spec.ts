@@ -51,6 +51,8 @@ describe('Main', () => {
     getMessagesByChatId: () => of([]),
     setMessagesToSeen: () => of(void 0),
     deleteMessage: vi.fn(() => of(void 0)),
+    pinMessage: vi.fn((params: any) => of({ chatId: 'chat-1', pinnedMessageId: params?.messageId ?? 11 })),
+    unpinMessage: vi.fn(() => of({ chatId: 'chat-1', pinnedMessageId: null })),
     editMessage: vi.fn((params: any) => of({ id: params?.messageId ?? 11, content: params?.body?.content ?? 'updated', type: 'TEXT', editedAt: '2026-01-01T11:30:00' })),
     saveMessage: vi.fn(() => of({ id: 77, content: 'hi', type: 'TEXT', senderId: 'current-user', recipientId: 'other', state: 'SENT' })),
     uploadMessage: vi.fn(() => of({ id: 78, type: 'IMAGE', senderId: 'current-user', recipientId: 'other', state: 'SENT' })),
@@ -70,6 +72,10 @@ describe('Main', () => {
     chatService.getChatsByRecipientId.mockImplementation(() => of(CHATS.map(chat => ({ ...chat }))));
     messageService.deleteMessage.mockReset();
     messageService.deleteMessage.mockImplementation(() => of(void 0));
+    messageService.pinMessage.mockReset();
+    messageService.pinMessage.mockImplementation((params: any) => of({ chatId: 'chat-1', pinnedMessageId: params.messageId }));
+    messageService.unpinMessage.mockReset();
+    messageService.unpinMessage.mockImplementation(() => of({ chatId: 'chat-1', pinnedMessageId: null }));
     messageService.editMessage.mockReset();
     messageService.editMessage.mockImplementation((params: any) =>
       of({ id: params.messageId, content: params.body.content, type: 'TEXT', editedAt: '2026-01-01T11:30:00' }));
@@ -291,18 +297,18 @@ describe('Main', () => {
     fixture.detectChanges();
   }
 
-  it('shows the message actions trigger only on own messages', () => {
+  it('shows the message actions trigger on own and received messages', () => {
     const root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     openChatWithMessages(root);
 
     const triggers = root.querySelectorAll('.message-menu-trigger');
-    expect(triggers.length).toBe(1);
-    expect(triggers[0].closest('.message-row')?.getAttribute('data-message-id')).toBe('11');
+    expect(triggers.length).toBe(2);
+    expect(Array.from(triggers).map(t => t.closest('.message-row')?.getAttribute('data-message-id'))).toEqual(['11', '12']);
     expect(normalize(triggers[0].getAttribute('aria-label'))).toBe('Message actions');
   });
 
-  it('opens the menu under the bubble by default with Edit above Delete', () => {
+  it('opens the menu under the bubble by default with Edit, Pin above Delete', () => {
     const root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     openChatWithMessages(root);
@@ -313,12 +319,13 @@ describe('Main', () => {
     const menu = root.querySelector('.message-menu');
     expect(menu).toBeTruthy();
     expect(menu!.classList.contains('menu-above')).toBe(false);
-    expect(normalize(menu!.textContent)).toBe('EditDelete');
+    expect(normalize(menu!.textContent)).toBe('EditPinDelete');
     const items = root.querySelectorAll('.message-menu-item');
-    expect(items.length).toBe(2);
+    expect(items.length).toBe(3);
     expect(items[0].classList.contains('edit-item')).toBe(true);
-    expect(items[1].classList.contains('delete-item')).toBe(true);
-    expect(menu!.querySelector('.message-menu-divider')).toBeTruthy();
+    expect(items[1].classList.contains('pin-item')).toBe(true);
+    expect(items[2].classList.contains('delete-item')).toBe(true);
+    expect(menu!.querySelectorAll('.message-menu-divider').length).toBe(2);
   });
 
   it('flips the menu above when there is no space below the bubble', () => {
@@ -527,6 +534,7 @@ describe('Main', () => {
       fixture.detectChanges();
       expect(root.querySelector('.message-menu-item.edit-item')).toBeNull();
       expect(root.querySelector('.message-menu-item.delete-item')).toBeTruthy();
+      expect(root.querySelector('.message-menu-item.pin-item')).toBeTruthy();
       (component as any).closeMessageMenu();
       fixture.detectChanges();
     }
@@ -534,8 +542,15 @@ describe('Main', () => {
     triggerForRow(root, '11').click();
     fixture.detectChanges();
     expect(root.querySelector('.message-menu-item.edit-item')).toBeTruthy();
-    expect(root.querySelector('.message-row[data-message-id="12"] .message-menu-trigger')).toBeNull();
-    expect(root.querySelector('.message-row[data-message-id="12"] .message-menu-item')).toBeNull();
+    (component as any).closeMessageMenu();
+    fixture.detectChanges();
+
+    triggerForRow(root, '12').click();
+    fixture.detectChanges();
+    expect(root.querySelector('.message-row[data-message-id="12"] .message-menu-trigger')).toBeTruthy();
+    expect(root.querySelector('.message-row[data-message-id="12"] .message-menu-item.edit-item')).toBeNull();
+    expect(root.querySelector('.message-row[data-message-id="12"] .message-menu-item.delete-item')).toBeNull();
+    expect(normalize(root.querySelector('.message-row[data-message-id="12"] .message-menu-item.pin-item')?.textContent)).toBe('Pin');
   });
 
   it('clicking Edit opens the inline editor prefilled and hides the trigger', async () => {
@@ -797,7 +812,7 @@ describe('Main', () => {
     expect(component.chatMessages().find(m => m.id === 11)?.editedAt).toBeUndefined();
   });
 
-  it('flips the menu for TEXT but not IMAGE when space below is between 60 and 100, and for both at 10', () => {
+  it('flips the menu for own TEXT and own IMAGE (Pin+Delete) at 80px space below, but not for received Pin-only, and for all at 10', () => {
     const root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     openConversation(root, 'Ada Lovelace');
@@ -805,13 +820,14 @@ describe('Main', () => {
     component.chatMessages.set([
       { ...OWN_MESSAGE },
       { id: 21, senderId: 'current-user', recipientId: 'other-user', type: 'IMAGE', state: 'SEEN', createdAt: OWN_MESSAGE.createdAt } as any,
+      { ...OTHER_MESSAGE },
     ]);
     fixture.detectChanges();
 
     const stream = root.querySelector('.message-stream') as HTMLElement;
     const rect = (top: number, bottom: number) => () => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
 
-    // spaceBelow = 80 (between 60 and 100), spaceAbove = 100.
+    // spaceBelow = 80, spaceAbove = 100.
     stream.getBoundingClientRect = rect(0, 200);
     let bubble = root.querySelector('.message-row[data-message-id="11"] .message-bubble') as HTMLElement;
     bubble.getBoundingClientRect = rect(100, 120);
@@ -824,6 +840,15 @@ describe('Main', () => {
     bubble = root.querySelector('.message-row[data-message-id="21"] .message-bubble') as HTMLElement;
     bubble.getBoundingClientRect = rect(100, 120);
     triggerForRow(root, '21').click();
+    fixture.detectChanges();
+    expect(root.querySelector('.message-menu')?.classList.contains('menu-above')).toBe(true);
+    (component as any).closeMessageMenu();
+    fixture.detectChanges();
+
+    // Received menu is Pin-only (~52px), so 80px below is enough.
+    bubble = root.querySelector('.message-row[data-message-id="12"] .message-bubble') as HTMLElement;
+    bubble.getBoundingClientRect = rect(100, 120);
+    triggerForRow(root, '12').click();
     fixture.detectChanges();
     expect(root.querySelector('.message-menu')?.classList.contains('menu-above')).toBe(false);
     (component as any).closeMessageMenu();
@@ -843,6 +868,217 @@ describe('Main', () => {
     triggerForRow(root, '21').click();
     fixture.detectChanges();
     expect(root.querySelector('.message-menu')?.classList.contains('menu-above')).toBe(true);
+  });
+
+  it('renders the pinned banner with a text snippet and hides it without a pin', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    expect(root.querySelector('.pinned-banner')).toBeNull();
+
+    component.pinnedMessageId.set(11);
+    fixture.detectChanges();
+    const banner = root.querySelector('.pinned-banner');
+    expect(banner).toBeTruthy();
+    expect(normalize(banner!.querySelector('.pinned-label')?.textContent)).toBe('PINNED MESSAGE');
+    expect(normalize(banner!.querySelector('.pinned-snippet')?.textContent)).toBe('mine');
+    expect(banner!.querySelector('.pinned-jump')).toBeNull();
+
+    component.pinnedMessageId.set(999);
+    fixture.detectChanges();
+    expect(root.querySelector('.pinned-banner')).toBeNull();
+  });
+
+  it('renders Attachment and Voice message snippets with kind icons for pinned media', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openConversation(root, 'Ada Lovelace');
+    component.selectedChat.set({ ...CHATS[0], senderId: 'current-user', recipientId: 'other-user' });
+    component.chatMessages.set([
+      { id: 21, senderId: 'other-user', recipientId: 'current-user', type: 'IMAGE', state: 'SEEN', createdAt: OWN_MESSAGE.createdAt } as any,
+      { id: 22, senderId: 'other-user', recipientId: 'current-user', type: 'AUDIO', state: 'SEEN', createdAt: OWN_MESSAGE.createdAt } as any,
+    ]);
+    fixture.detectChanges();
+
+    component.pinnedMessageId.set(21);
+    fixture.detectChanges();
+    expect(normalize(root.querySelector('.pinned-snippet')?.textContent)).toBe('Attachment');
+    expect(root.querySelector('.pinned-banner .pinned-icon .fa-image')).toBeTruthy();
+
+    component.pinnedMessageId.set(22);
+    fixture.detectChanges();
+    expect(normalize(root.querySelector('.pinned-snippet')?.textContent)).toBe('Voice message');
+    expect(root.querySelector('.pinned-banner .pinned-icon .fa-microphone')).toBeTruthy();
+  });
+
+  it('renders no banner element in an empty chat or a chat with messages but no pin, composer present', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openConversation(root, 'Ada Lovelace');
+    component.selectedChat.set({ ...CHATS[0], senderId: 'current-user', recipientId: 'other-user' });
+    component.chatMessages.set([]);
+    fixture.detectChanges();
+    expect(root.querySelector('.pinned-banner')).toBeNull();
+    expect(root.querySelector('.composer .message-input')).toBeTruthy();
+
+    component.chatMessages.set(
+      Array.from({length: 40}, (_, i) => ({
+        id: 100 + i, senderId: 'other-user', recipientId: 'current-user',
+        content: `message ${i}`, type: 'TEXT', state: 'SEEN', createdAt: OWN_MESSAGE.createdAt,
+      }) as any),
+    );
+    fixture.detectChanges();
+    expect(root.querySelector('.pinned-banner')).toBeNull();
+    expect(root.querySelectorAll('.message-row').length).toBe(40);
+    expect(root.querySelector('.composer .message-input')).toBeTruthy();
+  });
+
+  it('anchors a received menu to the left and an own menu to the right', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    triggerForRow(root, '12').click();
+    fixture.detectChanges();
+    expect(root.querySelector('.message-row[data-message-id="12"] .message-menu')?.classList.contains('menu-left')).toBe(true);
+    (component as any).closeMessageMenu();
+    fixture.detectChanges();
+
+    triggerForRow(root, '11').click();
+    fixture.detectChanges();
+    expect(root.querySelector('.message-row[data-message-id="11"] .message-menu')?.classList.contains('menu-left')).toBe(false);
+  });
+
+  it('opening and closing the menu preserves the stream scroll position exactly', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    const stream = root.querySelector('.message-stream') as HTMLElement;
+    Object.defineProperty(stream, 'scrollHeight', {configurable: true, get: () => 9999});
+    stream.scrollTop = 123;
+    fixture.detectChanges();
+    expect(stream.scrollTop).toBe(123);
+
+    messageTrigger(root).click();
+    fixture.detectChanges();
+    expect(stream.scrollTop).toBe(123);
+
+    messageTrigger(root).click();
+    fixture.detectChanges();
+    expect(stream.scrollTop).toBe(123);
+  });
+
+  it('marks image bubbles has-media and leaves text bubbles unmarked', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openConversation(root, 'Ada Lovelace');
+    component.selectedChat.set({ ...CHATS[0], senderId: 'current-user', recipientId: 'other-user' });
+    component.chatMessages.set([
+      { id: 31, senderId: 'current-user', recipientId: 'other-user', type: 'IMAGE', media: 'abc', state: 'SEEN', createdAt: OWN_MESSAGE.createdAt } as any,
+      { id: 32, senderId: 'other-user', recipientId: 'current-user', type: 'IMAGE', media: 'def', state: 'SEEN', createdAt: OWN_MESSAGE.createdAt } as any,
+      { ...OWN_MESSAGE },
+    ]);
+    fixture.detectChanges();
+    expect(root.querySelector('.message-row[data-message-id="31"] .message-bubble')?.classList.contains('has-media')).toBe(true);
+    expect(root.querySelector('.message-row[data-message-id="32"] .message-bubble')?.classList.contains('has-media')).toBe(true);
+    expect(root.querySelector('.message-row[data-message-id="11"] .message-bubble')?.classList.contains('has-media')).toBe(false);
+  });
+
+  it('banner click scrolls to and highlights the pinned message', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    component.pinnedMessageId.set(12);
+    fixture.detectChanges();
+    const scrollIntoView = vi.fn();
+    (HTMLElement.prototype as any).scrollIntoView = scrollIntoView;
+
+    root.querySelector<HTMLButtonElement>('.pinned-banner')!.click();
+    fixture.detectChanges();
+
+    expect(scrollIntoView).toHaveBeenCalled();
+    expect(root.querySelector('.message-row[data-message-id="12"] .message-bubble')?.classList.contains('pinned-highlight')).toBe(true);
+  });
+
+  it('own menu shows Unpin when pinned and Pin otherwise; pin click calls API and applies response', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    triggerForRow(root, '11').click();
+    fixture.detectChanges();
+    expect(normalize(root.querySelector('.message-row[data-message-id="11"] .pin-item')?.textContent)).toBe('Pin');
+    root.querySelector<HTMLButtonElement>('.message-row[data-message-id="11"] .pin-item')!.click();
+    fixture.detectChanges();
+    expect(messageService.pinMessage).toHaveBeenCalledWith({ messageId: 11 });
+    expect(component.pinnedMessageId()).toBe(11);
+    expect(root.querySelector('.pinned-banner')).toBeTruthy();
+
+    triggerForRow(root, '11').click();
+    fixture.detectChanges();
+    expect(normalize(root.querySelector('.message-row[data-message-id="11"] .pin-item')?.textContent)).toBe('Unpin');
+    root.querySelector<HTMLButtonElement>('.message-row[data-message-id="11"] .pin-item')!.click();
+    fixture.detectChanges();
+    expect(messageService.unpinMessage).toHaveBeenCalledWith({ messageId: 11 });
+    expect(component.pinnedMessageId()).toBeNull();
+    expect(root.querySelector('.pinned-banner')).toBeNull();
+  });
+
+  it('received menu pin click pins the received message', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    triggerForRow(root, '12').click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('.message-row[data-message-id="12"] .pin-item')!.click();
+    fixture.detectChanges();
+
+    expect(messageService.pinMessage).toHaveBeenCalledWith({ messageId: 12 });
+    expect(component.pinnedMessageId()).toBe(12);
+    expect(normalize(root.querySelector('.pinned-snippet')?.textContent)).toBe('theirs');
+  });
+
+  it('WS PIN and UNPIN update the banner, DELETED of pinned clears it, and EDIT of pinned updates the snippet', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    const handle = (component as any).handleNotification.bind(component);
+
+    handle({ type: 'PIN', chatId: 'chat-1', messageId: 11, pinnedMessageId: 11, senderId: 'other-user', recipientId: 'current-user' });
+    fixture.detectChanges();
+    expect(component.pinnedMessageId()).toBe(11);
+    expect(normalize(root.querySelector('.pinned-snippet')?.textContent)).toBe('mine');
+
+    handle({
+      type: 'EDIT', chatId: 'chat-1', messageId: 11, senderId: 'current-user', recipientId: 'other-user',
+      content: 'mine edited', editedAt: '2026-01-01T12:00:00',
+    });
+    fixture.detectChanges();
+    expect(normalize(root.querySelector('.pinned-snippet')?.textContent)).toBe('mine edited');
+
+    handle({ type: 'UNPIN', chatId: 'chat-1', messageId: 11, pinnedMessageId: null, senderId: 'other-user', recipientId: 'current-user' });
+    fixture.detectChanges();
+    expect(component.pinnedMessageId()).toBeNull();
+    expect(root.querySelector('.pinned-banner')).toBeNull();
+
+    handle({ type: 'PIN', chatId: 'chat-1', messageId: 12, pinnedMessageId: 12, senderId: 'current-user', recipientId: 'other-user' });
+    fixture.detectChanges();
+    expect(component.pinnedMessageId()).toBe(12);
+    handle({ type: 'DELETED', chatId: 'chat-1', messageId: 12, senderId: 'other-user', recipientId: 'current-user' });
+    fixture.detectChanges();
+    expect(component.pinnedMessageId()).toBeNull();
+    expect(root.querySelector('.pinned-banner')).toBeNull();
+  });
+
+  it('seeds pinnedMessageId from the selected ChatResponse on open', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    component.chats.set([{ ...CHATS[0], senderId: 'current-user', recipientId: 'other-user', pinnedMessageId: 11 } as any, { ...CHATS[1] }]);
+    fixture.detectChanges();
+    component.chatMessages.set([{ ...OWN_MESSAGE }]);
+    openConversation(root, 'Ada Lovelace');
+    expect(component.pinnedMessageId()).toBe(11);
   });
 
   it('refetches chats on DELETED when not selected without creating a chat or bumping unread', () => {

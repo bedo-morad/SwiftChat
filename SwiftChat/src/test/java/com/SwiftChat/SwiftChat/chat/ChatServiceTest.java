@@ -86,6 +86,29 @@ class ChatServiceTest {
     }
 
     @Test
+    void chatResponseCarriesPinnedMessageIdWhenPinnedAndNullWhenNot() {
+        ChatMapper realMapper = new ChatMapper();
+        userA.setFirstName("A");
+        userA.setLastName("One");
+        userB.setFirstName("B");
+        userB.setLastName("Two");
+        Chat chat = new Chat();
+        chat.setId("chat-1");
+        chat.setSender(userA);
+        chat.setRecipient(userB);
+        chat.setMessages(java.util.List.of());
+
+        ChatResponse unpinned = realMapper.toChatResponse(chat, "user-a", null);
+        assertThat(unpinned.getPinnedMessageId()).isNull();
+
+        com.SwiftChat.SwiftChat.message.Message pinned = new com.SwiftChat.SwiftChat.message.Message();
+        pinned.setId(55L);
+        chat.setPinnedMessage(pinned);
+        ChatResponse pinnedResponse = realMapper.toChatResponse(chat, "user-a", null);
+        assertThat(pinnedResponse.getPinnedMessageId()).isEqualTo(55L);
+    }
+
+    @Test
     void createChatAsRecipientReturnsExistingChatForPair() {
         // Pair lookup is direction-agnostic in the repository query; the
         // authenticated user is always the derived sender.

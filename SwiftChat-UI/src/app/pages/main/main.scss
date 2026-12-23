@@ -73,12 +73,18 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
 .chat-panel {
   min-width: 0;
   min-height: 0;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  // Flex column (not a fixed-row grid): with no pinned banner the old 4-row grid
+  // shifted the stream into the `auto` row, leaving an empty strip and pushing
+  // the composer off-screen. Here an absent banner takes no space, the stream
+  // flexes and scrolls internally, and the composer always stays anchored.
+  display: flex;
+  flex-direction: column;
   background: #0c0f0d;
 }
 
 .chat-header {
+  flex: 0 0 auto;
   min-height: 72px;
   display: flex;
   align-items: center;
@@ -134,6 +140,7 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
 }
 
 .message-stream {
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   padding: clamp(18px, 3vw, 38px);
@@ -158,6 +165,9 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
 
 .message-bubble {
   position: relative;
+  // Shrink to content so (in particular) an image bubble hugs the image instead
+  // of stretching to the meta/trigger row's width. max-width still caps text.
+  width: fit-content;
   max-width: min(68%, 680px);
   padding: 10px 12px 7px;
   border: 1px solid var(--swift-border);
@@ -201,9 +211,22 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
   }
 }
 
+.message-bubble.has-media {
+  width: fit-content;
+  // Cap at rendered-image width (320px) + bubble padding/border (24px), NOT the
+  // text cap: as a flex item the bubble's base size comes from the img's
+  // intrinsic width, so the 68%/680px cap left it inflated (612px) around a
+  // 320px image. Verified in a real browser render.
+  max-width: min(344px, 68%);
+}
+
 .message-media {
   display: block;
+  // Definite capped width: with width:auto + max-width:% the img's intrinsic
+  // size (e.g. 1280px) inflates the fit-content bubble, then the img renders
+  // small inside a huge bubble. width:min() makes its preferred width 320px.
   width: min(320px, 100%);
+  max-width: 100%;
   max-height: 380px;
   border-radius: 6px;
   object-fit: contain;
@@ -228,6 +251,7 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
 }
 
 .composer {
+  flex: 0 0 auto;
   position: relative;
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto;

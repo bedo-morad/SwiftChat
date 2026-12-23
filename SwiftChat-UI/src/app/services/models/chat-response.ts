@@ -9,5 +9,6 @@ export interface ChatResponse {
   recipientId?: string;
   recipientOnline?: boolean;
   senderId?: string;
+  pinnedMessageId?: (number | null);
   unreadCount?: number;
 }

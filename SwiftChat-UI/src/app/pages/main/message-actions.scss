@@ -1,3 +1,68 @@
+.pinned-banner {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 18px 9px 15px;
+  border: 0;
+  border-bottom: 1px solid var(--swift-border);
+  border-left: 3px solid var(--swift-primary);
+  background: var(--swift-surface);
+  color: var(--swift-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--swift-surface-raised);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--swift-focus-ring);
+  }
+}
+
+.pinned-icon {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid var(--swift-border-strong);
+  border-radius: 50%;
+  color: var(--swift-primary-bright);
+  font-size: 0.72rem;
+}
+
+.pinned-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.pinned-label {
+  color: var(--swift-primary-bright);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.pinned-snippet {
+  overflow: hidden;
+  color: var(--swift-text);
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-bubble.pinned-highlight {
+  border-color: var(--swift-primary);
+  box-shadow: var(--swift-focus-ring);
+}
+
 .message-menu-trigger {
   width: 24px;
   height: 24px;
@@ -34,6 +99,11 @@
     opacity: 1;
     font-size: 0.85rem;
   }
+}
+
+// The open menu's bubble must stack above neighbouring bubbles/panes.
+.message-bubble.has-open-menu {
+  z-index: 30;
 }
 
 .message-menu {
@@ -74,6 +144,20 @@
       border-right: 1px solid var(--swift-border-strong);
     }
   }
+
+  // Received bubbles sit at the stream's left edge: anchoring the menu to the
+  // bubble's right edge (`right: 0`) pushed it left past the stream, where the
+  // stream's overflow clipped it behind the chat-list pane. Anchor left instead
+  // so the menu extends rightwards into the chat panel, fully visible.
+  &.menu-left {
+    left: 0;
+    right: auto;
+
+    &::before {
+      left: 30px;
+      right: auto;
+    }
+  }
 }
 
 .message-menu-item {
@@ -98,7 +182,8 @@
     background: rgba(255, 107, 114, 0.12);
   }
 
-  &.edit-item:hover {
+  &.edit-item:hover,
+  &.pin-item:hover {
     background: rgba(255, 255, 255, 0.08);
   }
 

@@ -1,4 +1,4 @@
-import {AfterViewChecked, Component, ElementRef, OnDestroy, OnInit, signal, ViewChild} from '@angular/core';
+import {afterRenderEffect, Component, ElementRef, OnDestroy, OnInit, signal, ViewChild} from '@angular/core';
 import {ChatList} from '../chat-list/chat-list';
 import {ChatResponse} from '../../services/models/chat-response';
 import {ChatService} from '../../services/services/chat.service';
@@ -37,7 +37,7 @@ const RECORDING_TICK_MS = 250;
   templateUrl: './main.html',
   styleUrls: ['./main.scss', './message-actions.scss'],
 })
-export class Main implements OnInit, OnDestroy, AfterViewChecked {
+export class Main implements OnInit, OnDestroy {
 
   chats = signal<Array<ChatResponse>>([]);
   selectedChat = signal<ChatResponse>({});
@@ -51,7 +51,15 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   editingMessageId = signal<number | null>(null);
   editPending = signal(false);
   pendingEditMessageId = signal<number | null>(null);
+  pinnedMessageId = signal<number | null>(null);
+  pendingPinMessageId = signal<number | null>(null);
+  highlightedMessageId = signal<number | null>(null);
   editDraft = '';
+  private suppressScrollUntil = 0;
+  // Key of the chat/message-list state we last auto-scrolled for. Opening/closing
+  // the message menu (or any other unrelated change) must not move the stream.
+  private lastAutoScrollKey = '';
+  private highlightTimer: ReturnType<typeof setTimeout> | null = null;
   recordingState = signal<'idle' | 'recording' | 'paused' | 'limit'>('idle');
   recordingElapsedMs = signal(0);
   readonly recordingBars: number[] = Array.from({length: 36}, (_, i) => 8 + ((i * 5 + 3) % 13));
@@ -83,13 +91,30 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     private messageService: MessageService,
     private toast: ToastService
   ) {
-  }
-
-  ngAfterViewChecked(): void {
-    this.scrollBottom();
+    // Auto-scroll only when the conversation or its message list actually changes
+    // (open/switch chat, new/removed message). Previously ngAfterViewChecked ran
+    // scrollBottom() on every change detection, so merely opening the ⋯ menu
+    // (a signal change) jumped the stream to the bottom. This effect tracks only
+    // selectedChat/chatMessages, so menu open/close never re-triggers it.
+    afterRenderEffect(() => {
+      const chatId = this.selectedChat().id ?? '';
+      const messages = this.chatMessages();
+      if (!this.scrollableDiv?.nativeElement) {
+        return;
+      }
+      const lastId = messages[messages.length - 1]?.id ?? '';
+      const key = `${chatId}|${messages.length}|${lastId}`;
+      if (key !== this.lastAutoScrollKey) {
+        this.lastAutoScrollKey = key;
+        this.scrollBottom();
+      }
+    });
   }
 
   ngOnDestroy(): void {
+    if (this.highlightTimer) {
+      clearTimeout(this.highlightTimer);
+    }
     this.recordGeneration++;
     this.cancelRecording();
     this.revokeLocalAudioUrls();
@@ -134,6 +159,9 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
       ? {...chatResponse, favoritedAt: knownChat.favoritedAt ?? chatResponse.favoritedAt}
       : chatResponse;
     this.selectedChat.set(selectedChat);
+    this.pinnedMessageId.set(selectedChat.pinnedMessageId ?? null);
+    this.highlightedMessageId.set(null);
+    this.closeMessageMenu();
     this.chats.update(chats => chats.some(chat => chat.id === selectedChat.id)
       ? chats.map(chat => chat.id === selectedChat.id ? {...chat, unreadCount: 0} : chat)
       : [{...selectedChat, unreadCount: 0}, ...chats]
@@ -218,6 +246,88 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     this.openMenuMessageId.set(null);
   }
 
+  protected isPinned(message: MessageResponse): boolean {
+    return message.id != null && this.pinnedMessageId() != null && this.pinnedMessageId() === message.id;
+  }
+
+  protected pinnedMessage(): MessageResponse | null {
+    const pinnedId = this.pinnedMessageId();
+    if (pinnedId == null) {
+      return null;
+    }
+    return this.chatMessages().find(message => message.id === pinnedId) ?? null;
+  }
+
+  protected pinnedSnippet(message: MessageResponse): string {
+    if (message.type === 'IMAGE') {
+      return 'Attachment';
+    }
+    if (message.type === 'AUDIO') {
+      return 'Voice message';
+    }
+    if (message.type === 'VIDEO') {
+      return 'Video';
+    }
+    return message.content ?? '';
+  }
+
+  protected jumpToPinnedMessage(): void {
+    const pinned = this.pinnedMessage();
+    if (!pinned || pinned.id == null) {
+      return;
+    }
+    const element = this.scrollableDiv?.nativeElement.querySelector<HTMLElement>(`[data-message-id="${pinned.id}"]`);
+    if (element) {
+      element.scrollIntoView({behavior: 'smooth', block: 'center'});
+    }
+    this.suppressScrollUntil = Date.now() + 1500;
+    this.highlightedMessageId.set(pinned.id);
+    if (this.highlightTimer) {
+      clearTimeout(this.highlightTimer);
+    }
+    this.highlightTimer = setTimeout(() => this.highlightedMessageId.set(null), 1500);
+  }
+
+  private applyPinnedMessageId(chatId: string | undefined, pinnedId: number | null | undefined): void {
+    if (!chatId) {
+      return;
+    }
+    const normalized = pinnedId ?? null;
+    if (this.selectedChat().id === chatId) {
+      this.pinnedMessageId.set(normalized);
+      this.selectedChat.update(chat => ({...chat, pinnedMessageId: normalized}));
+    }
+    this.chats.update(chats => chats.map(chat => chat.id === chatId ? {...chat, pinnedMessageId: normalized} : chat));
+  }
+
+  protected togglePinMessage(message: MessageResponse): void {
+    const messageId = message.id;
+    if (messageId == null || this.pendingPinMessageId() != null) {
+      return;
+    }
+    const chatId = this.selectedChat().id;
+    const pinning = !this.isPinned(message);
+    this.closeMessageMenu();
+    this.pendingPinMessageId.set(messageId);
+    const request = pinning
+      ? this.messageService.pinMessage({messageId})
+      : this.messageService.unpinMessage({messageId});
+    request.subscribe({
+      next: (res) => {
+        if (this.pendingPinMessageId() === messageId) {
+          this.pendingPinMessageId.set(null);
+        }
+        this.applyPinnedMessageId(res?.chatId ?? chatId, res?.pinnedMessageId ?? null);
+      },
+      error: () => {
+        if (this.pendingPinMessageId() === messageId) {
+          this.pendingPinMessageId.set(null);
+        }
+        this.toast.error(pinning ? 'Could not pin message. Try again.' : 'Could not unpin message. Try again.');
+      }
+    });
+  }
+
   protected onEscape(): void {
     if (this.deleteCandidate()) {
       this.cancelDelete();
@@ -245,7 +355,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     setTimeout(() => {
       const textarea = this.editTextarea?.nativeElement;
       if (textarea) {
-        textarea.focus();
+        textarea.focus({preventScroll: true});
         textarea.select();
       }
     }, 0);
@@ -337,7 +447,7 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   protected openDeleteConfirm(message: MessageResponse): void {
     this.closeMessageMenu();
     this.deleteCandidate.set(message);
-    setTimeout(() => this.deleteCancelButton?.nativeElement.focus(), 0);
+    setTimeout(() => this.deleteCancelButton?.nativeElement.focus({preventScroll: true}), 0);
   }
 
   protected cancelDelete(): void {
@@ -353,9 +463,13 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     const chatId = this.selectedChat().id;
     const index = this.chatMessages().findIndex(message => message.id === messageId);
     const removed = index >= 0 ? this.chatMessages()[index] : null;
+    const wasPinned = this.pinnedMessageId() === messageId;
     this.deleteCandidate.set(null);
     if (removed) {
       this.chatMessages.update(messages => messages.filter(message => message.id !== messageId));
+      if (wasPinned && this.selectedChat().id === chatId) {
+        this.applyPinnedMessageId(chatId, null);
+      }
     }
     this.messageService.deleteMessage({messageId}).subscribe({
       next: () => {
@@ -376,6 +490,9 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
             restored.splice(Math.min(index, restored.length), 0, removed);
             return restored;
           });
+          if (wasPinned) {
+            this.applyPinnedMessageId(chatId, messageId);
+          }
         }
         this.toast.error('Could not delete message. Try again.');
       }
@@ -390,7 +507,9 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     }
     const bubbleRect = bubble.getBoundingClientRect();
     const viewportRect = viewport.getBoundingClientRect();
-    const menuHeight = message.type === 'TEXT' ? 100 : 60;
+    const menuHeight = !this.isSelfMessage(message)
+      ? 52
+      : (message.type === 'TEXT' ? 148 : 100);
     const spaceBelow = viewportRect.bottom - bubbleRect.bottom;
     const spaceAbove = bubbleRect.top - viewportRect.top;
     return spaceBelow < menuHeight + 6 && spaceAbove > spaceBelow;
@@ -809,6 +928,10 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
       this.handleEditedNotification(notification);
       return;
     }
+    if (notification.type === 'PIN' || notification.type === 'UNPIN') {
+      this.handlePinNotification(notification);
+      return;
+    }
     if ((notification.type === 'MESSAGE' || notification.type === 'IMAGE' || notification.type === 'AUDIO') && notification.chatId) {
       this.clearTyping(notification.chatId);
     }
@@ -886,6 +1009,13 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
     }
   }
 
+  private handlePinNotification(notification: Notification): void {
+    const pinnedId = notification.type === 'PIN'
+      ? (notification.pinnedMessageId ?? notification.messageId ?? null)
+      : (notification.pinnedMessageId ?? null);
+    this.applyPinnedMessageId(notification.chatId, pinnedId);
+  }
+
   private handleDeletedNotification(notification: Notification): void {
     const messageId = notification.messageId;
     if (this.openMenuMessageId() != null && this.openMenuMessageId() === messageId) {
@@ -898,6 +1028,9 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
       this.cancelEdit(true);
     }
     if (this.selectedChat()?.id === notification.chatId && messageId != null) {
+      if (this.pinnedMessageId() === messageId) {
+        this.applyPinnedMessageId(notification.chatId, null);
+      }
       const existed = this.chatMessages().some(message => message.id === messageId);
       if (!existed) {
         return;
@@ -962,6 +1095,9 @@ export class Main implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   private scrollBottom() {
+    if (Date.now() < this.suppressScrollUntil) {
+      return;
+    }
     if (this.scrollableDiv){
       const div = this.scrollableDiv.nativeElement;
       div.scrollTop = div.scrollHeight;

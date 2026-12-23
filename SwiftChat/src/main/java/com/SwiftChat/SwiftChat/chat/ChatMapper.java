@@ -17,6 +17,7 @@ public class ChatMapper {
                 .senderId(chat.getSender().getId())
                 .recipientId(chat.getRecipient().getId())
                 .favoritedAt(favoritedAt)
+                .pinnedMessageId(chat.getPinnedMessage() != null ? chat.getPinnedMessage().getId() : null)
                 .build();
     }
 }

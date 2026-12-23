@@ -67,6 +67,28 @@ public class MessageController {
         return ResponseEntity.ok(messageService.editMessage(messageId, request, authentication));
     }
 
+    @PostMapping("/{messageId}/pin")
+    @ApiResponse(responseCode = "200", description = "OK",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = PinMessageResponse.class)))
+    public ResponseEntity<PinMessageResponse> pinMessage(
+            @PathVariable("messageId") Long messageId,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(messageService.pinMessage(messageId, authentication));
+    }
+
+    @DeleteMapping("/{messageId}/pin")
+    @ApiResponse(responseCode = "200", description = "OK",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = PinMessageResponse.class)))
+    public ResponseEntity<PinMessageResponse> unpinMessage(
+            @PathVariable("messageId") Long messageId,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(messageService.unpinMessage(messageId, authentication));
+    }
+
     @PatchMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
     public void setMessagesToSeen(

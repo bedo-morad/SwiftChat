@@ -57,7 +57,9 @@
                 <span class="typing-copy">typing…</span>
               } @else {
                 @if (chat.lastMessage === 'Attachment') {
-                  <i class="fas fa-image" aria-hidden="true"></i>
+                  <i class="fas fa-image preview-media-icon" aria-hidden="true"></i>
+                } @else if (chat.lastMessage === 'Voice message') {
+                  <i class="fas fa-microphone preview-media-icon" aria-hidden="true"></i>
                 }
                 {{ wrapMessage(chat.lastMessage) }}
               }

@@ -45,6 +45,9 @@ public class Chat extends BaseAuditingEntity {
     @OneToMany(mappedBy = "chat", fetch = FetchType.EAGER)
     @OrderBy("createdDate DESC")
     private List<Message> messages;
+    @ManyToOne
+    @JoinColumn(name = "pinned_message_id")
+    private Message pinnedMessage;
 
     @Transient
     public String getChatName(final String senderId) {
