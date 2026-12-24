@@ -225,7 +225,7 @@
               <i class="fa-regular fa-face-smile" aria-hidden="true"></i>
             </button>
             @if (showEmojis()) {
-              <emoji-mart class="emojis-panel" [set]="'apple'" [perLine]="phone.isPhone() ? 8 : 9" title="Pick an emoji"
+              <emoji-mart class="emojis-panel" [set]="'apple'" [style]="phone.isPhone() ? {width: '100%'} : {}" title="Pick an emoji"
                           emoji="smile" (emojiClick)="onSelectEmoji($event)"></emoji-mart>
             }
             <input class="message-input" type="text" aria-label="Message"
