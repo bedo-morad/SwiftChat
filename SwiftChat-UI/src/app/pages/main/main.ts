@@ -24,6 +24,7 @@ import {
   formatRecordingTimer as formatRecordingTimerUtil,
   selectRecorderMimeType
 } from '../../utils/voice-recorder';
+import {config} from '../../config';
 
 // Names of the phone screens that can cover the chat list, see openScreens.
 const CONTACTS_SCREEN = 'contacts';
@@ -1136,7 +1137,7 @@ export class Main implements OnInit, OnDestroy {
     if (this.destroyed) {
       return;
     }
-    const client: any = Stomp.over(new SockJS('http://localhost:8080/ws'));
+    const client: any = Stomp.over(new SockJS(`${config.apiUrl}/ws`));
     // stompjs logs every frame by default, including the token and message contents.
     client.debug = null;
     this.socketClient = client;

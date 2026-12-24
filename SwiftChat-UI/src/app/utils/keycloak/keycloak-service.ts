@@ -1,5 +1,6 @@
 import {Service} from '@angular/core';
 import Keycloak from 'keycloak-js';
+import {config} from '../../config';
 
 /** Refresh this long before expiry, so a token does not expire while a request is on its way. */
 const MIN_TOKEN_VALIDITY_SECONDS = 30;
@@ -13,11 +14,7 @@ export class KeycloakService {
 
   get keycloak() {
     if (!this._keycloak) {
-      this._keycloak = new Keycloak({
-        url: 'http://localhost:9090',
-        realm: 'SwiftChat',
-        clientId: 'SwiftChat'
-      })
+      this._keycloak = new Keycloak(config.keycloak)
     }
     return this._keycloak;
   }
@@ -62,7 +59,7 @@ export class KeycloakService {
   }
 
   logout() {
-    return this.keycloak.logout({redirectUri: 'http://localhost:4200'});
+    return this.keycloak.logout({redirectUri: config.appUrl});
   }
 
   accountManagement() {
