@@ -88,7 +88,7 @@ flowchart LR
 
 | Area | Technology |
 | --- | --- |
-| Frontend | Angular 22, TypeScript 6, Bootstrap, SockJS/STOMP, Keycloak JS |
+| Frontend | Angular 22, TypeScript 6, SockJS/STOMP, Keycloak JS |
 | Backend | Java 17, Spring Boot 4.1, Spring MVC, Spring Security OAuth2 resource server, Spring Data JPA, Spring WebSocket, springdoc-openapi |
 | Data and infrastructure | PostgreSQL, Keycloak 26 with a Keycloakify login theme, Docker Compose, local filesystem media storage |
 
@@ -135,7 +135,7 @@ PostgreSQL uses `username` / `password` and Keycloak's [admin console](http://lo
 
 Chats and accounts are stored in the `postgres` and `keycloak` volumes, so they survive `docker compose down` and rebuilding the containers. `docker compose down -v` **deletes them**.
 
-The backend runs on `http://localhost:8080`; Keycloak runs on `http://localhost:9090`.
+The backend runs on `http://localhost:8080`; Keycloak runs on `http://localhost:9090`. The frontend reads these URLs, its own, and the Keycloak realm and client from [`SwiftChat-UI/src/app/config.ts`](SwiftChat-UI/src/app/config.ts). If you change one, change the backend, realm and Docker Compose settings that match it too.
 
 Database schema changes are Flyway migrations in `SwiftChat/src/main/resources/db/migration/` (`V1__initial_schema.sql` is the baseline generated from the original Hibernate mappings). Never edit a merged migration — Flyway checksums are validated on startup; add a new `V{n}__<description>.sql` file instead. Hibernate runs with `ddl-auto: validate`, so entity/schema drift fails startup rather than being silently applied. Existing local development databases created by the old `ddl-auto: update` setup baseline automatically on first start (`baseline-on-migrate: true`); if in doubt, drop and recreate the local database.
 
