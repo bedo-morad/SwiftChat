@@ -69,7 +69,6 @@ export class Main implements OnInit, OnDestroy {
   menuAbove = signal(false);
   deleteCandidate = signal<MessageResponse | null>(null);
   editingMessageId = signal<number | null>(null);
-  editPending = signal(false);
   pendingEditMessageId = signal<number | null>(null);
   pinnedMessageId = signal<number | null>(null);
   pendingPinMessageId = signal<number | null>(null);
@@ -554,11 +553,6 @@ export class Main implements OnInit, OnDestroy {
     }, 0);
   }
 
-  private setEditPending(messageId: number | null): void {
-    this.pendingEditMessageId.set(messageId);
-    this.editPending.set(messageId != null);
-  }
-
   protected isCurrentEditPending(): boolean {
     const pendingId = this.pendingEditMessageId();
     return pendingId != null && pendingId === this.editingMessageId();
@@ -570,7 +564,7 @@ export class Main implements OnInit, OnDestroy {
       return;
     }
     if (editingId != null && this.pendingEditMessageId() === editingId) {
-      this.setEditPending(null);
+      this.pendingEditMessageId.set(null);
     }
     this.editingMessageId.set(null);
     this.editDraft = '';
@@ -606,14 +600,14 @@ export class Main implements OnInit, OnDestroy {
     }
     const chatId = this.selectedChat().id;
     const wasLast = index === messages.length - 1;
-    this.setEditPending(messageId);
+    this.pendingEditMessageId.set(messageId);
     this.messageService.editMessage({
       messageId,
       body: {content: draft}
     }).subscribe({
       next: (res) => {
         if (this.pendingEditMessageId() === messageId) {
-          this.setEditPending(null);
+          this.pendingEditMessageId.set(null);
         }
         const newContent = res?.content ?? draft;
         const editedAt = res?.editedAt;
@@ -630,7 +624,7 @@ export class Main implements OnInit, OnDestroy {
       },
       error: () => {
         if (this.pendingEditMessageId() === messageId) {
-          this.setEditPending(null);
+          this.pendingEditMessageId.set(null);
         }
         this.toast.error('Could not edit message. Try again.');
       }

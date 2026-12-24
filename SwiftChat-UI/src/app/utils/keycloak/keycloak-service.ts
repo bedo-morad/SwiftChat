@@ -9,9 +9,6 @@ const MIN_TOKEN_VALIDITY_SECONDS = 30;
 export class KeycloakService {
   private _keycloak: Keycloak | undefined;
 
-  constructor() {
-  }
-
   get keycloak() {
     if (!this._keycloak) {
       this._keycloak = new Keycloak(config.keycloak)
@@ -20,13 +17,9 @@ export class KeycloakService {
   }
 
   async init() {
-    const authenticated = await this.keycloak.init({
+    await this.keycloak.init({
       onLoad: 'login-required'
     });
-  }
-
-  async login() {
-    await this.keycloak.login();
   }
 
   /**
@@ -48,14 +41,6 @@ export class KeycloakService {
 
   get userId(): string {
     return this.keycloak?.tokenParsed?.sub as string;
-  }
-
-  get isTokenValid() {
-    return !this.keycloak.isTokenExpired();
-  }
-
-  get fullName(): string {
-    return this.keycloak?.tokenParsed?.['name'] as string;
   }
 
   logout() {
