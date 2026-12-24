@@ -24,7 +24,7 @@ Green is reserved for selected conversations, online status, unread state, keybo
 
 ## Typography
 
-Use `Segoe UI Variable`, `Segoe UI`, and the platform sans-serif fallback. Interface copy uses sentence case. Names and primary labels use 600 weight; timestamps and metadata use compact regular text without decorative letter spacing.
+Use Figtree everywhere, served by the app itself (`--swift-font` in `styles.scss`). It is the variable font, Latin and Latin Extended only, so other scripts such as Arabic use the system font. While it loads, Arial or Liberation Sans stands in, resized to Figtree's metrics so text barely moves. Numbers that change live use `tabular-nums`. Interface copy uses sentence case. Names and primary labels use 600 weight; timestamps and metadata use compact regular text without decorative letter spacing.
 
 ## Geometry
 
@@ -45,7 +45,7 @@ Controls and message bubbles use 6-8px radii. Avatars, presence dots, and unread
 
 The Keycloak pages in `SwiftChat-Login/` use the same colors, radii, focus ring and motion rules, with these differences:
 
-- Type is Figtree, bundled with the theme. Page titles are 36px at 600 weight, or 30px on narrow screens.
+- The theme bundles its own copy of Figtree. Page titles are 36px at 600 weight, or 30px on narrow screens.
 - A 384px column on the left holds the logo, title and form. The big S from the logo, filled with the same doodles as the chat wallpaper, runs off the right side and is decoration only.
 - Fields and buttons are 48px high. Field borders are `#6A7A71` so they stand out from the canvas. Links and checkboxes have a 44px touch area.
 - Each page has one filled green button. Other buttons are outlined.
