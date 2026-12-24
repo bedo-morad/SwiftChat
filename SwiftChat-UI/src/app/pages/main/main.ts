@@ -999,9 +999,9 @@ export class Main implements OnInit, OnDestroy {
         body: messageRequest
       }).subscribe({
         next: (res) => {
-          this.updateChatPreview(chatId, sentContent, false);
           if (this.selectedChat().id !== chatId) {
             // The user went back to the list, or to another chat, before the response.
+            this.updateChatPreview(chatId, sentContent, false);
             if (this.messageContent === sentContent) {
               this.messageContent = '';
             }
@@ -1019,6 +1019,7 @@ export class Main implements OnInit, OnDestroy {
           this.selectedChat.update((chat) => {
             return {...chat, lastMessage: this.messageContent, lastMessageTime: new Date().toString()};
           });
+          this.updateChatPreview(this.selectedChat().id as string, this.messageContent, false);
           this.chatMessages.update((messages) => [...messages, message]);
           this.messageContent = '';
           this.showEmojis.set(false);
