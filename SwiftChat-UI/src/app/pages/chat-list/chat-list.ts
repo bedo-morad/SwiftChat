@@ -69,7 +69,7 @@ export class ChatList {
     })
   }
 
-  /** Focuses a chat's row, or the header button when a filter or the contact list hides the row. */
+  /** Focuses a chat's row, or the header button when there is no such row to focus. */
   focusChat(chatId: string | undefined): void {
     const rows = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('[data-chat-id]'));
     const target = rows.find(row => row.dataset['chatId'] === chatId)

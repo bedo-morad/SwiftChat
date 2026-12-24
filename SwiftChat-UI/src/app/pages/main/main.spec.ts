@@ -1433,6 +1433,7 @@ describe('Main', () => {
       await browserBack();
       expect(component.selectedChat().id).toBeUndefined();
       expect(newChat()).not.toBeNull();
+      expect(document.activeElement).toBe(newChat());
 
       newChat().click();
       await settle();
@@ -1451,6 +1452,11 @@ describe('Main', () => {
       component.messageContent = 'draft';
 
       await resize(false);
+      expect(document.activeElement).toBe(root.querySelector('.chat-header h2'));
+      await resize(true);
+      backButton()!.focus();
+      await resize(false);
+      expect(document.activeElement).toBe(root.querySelector('.chat-header h2'));
       expect(chatPanel()).toBe(panel);
       expect(backButton()).toBeNull();
       expect(screens()).toEqual([]);

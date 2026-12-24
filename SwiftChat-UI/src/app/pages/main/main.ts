@@ -143,11 +143,13 @@ export class Main implements OnInit, OnDestroy {
     });
 
     this.phone.connect(this.openScreens, screens => this.closeOtherScreens(screens));
-    // Narrowing the window hides the list next to an open chat. Don't leave focus in it.
+    // Crossing the phone width hides the list next to an open chat, or removes the back
+    // button. Don't lose the focus with them.
     afterRenderEffect(() => {
-      if (this.phone.isPhone() && untracked(this.selectedChat).id) {
+      const isPhone = this.phone.isPhone();
+      if (untracked(this.selectedChat).id) {
         const focused = document.activeElement;
-        if (!focused || focused === document.body || focused.closest('.utility-rail, .list-panel')) {
+        if (!focused || focused === document.body || (isPhone && focused.closest('.utility-rail, .list-panel'))) {
           untracked(this.chatHeading)?.nativeElement.focus();
         }
       }
@@ -249,8 +251,9 @@ export class Main implements OnInit, OnDestroy {
       this.cancelDelete();
       this.closeImageViewer();
     }
-    if (!screens.includes(CONTACTS_SCREEN)) {
+    if (!screens.includes(CONTACTS_SCREEN) && this.chatList().searchNewContact()) {
       this.chatList().searchNewContact.set(false);
+      afterNextRender(() => this.chatList().focusChat(undefined), {injector: this.injector});
     }
     const chatId = this.selectedChat().id;
     if (chatId && !screens.includes(CHAT_SCREEN + chatId)) {

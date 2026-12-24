@@ -31,7 +31,7 @@
           }
           <span class="avatar"><img src="user.png" alt=""></span>
           <div class="participant-copy">
-            <h2 #chatHeading [attr.tabindex]="phone.isPhone() ? -1 : null">{{ selectedChat().name }}</h2>
+            <h2 #chatHeading tabindex="-1">{{ selectedChat().name }}</h2>
             @if (selectedChat().recipientOnline) {
               <span class="participant-status"><span class="presence-dot online"></span>Online</span>
             } @else {
