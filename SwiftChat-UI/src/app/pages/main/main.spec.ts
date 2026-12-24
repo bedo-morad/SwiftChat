@@ -1375,6 +1375,23 @@ describe('Main', () => {
       expect(component.messageContent).toBe('');
     });
 
+    it('opens the taller phone menu above when it does not fit below', async () => {
+      await open('Ada Lovelace');
+      component.chatMessages.set([{ ...OWN_MESSAGE }]);
+      component.selectedChat.update(chat => ({ ...chat, senderId: 'current-user' }));
+      await settle();
+      const rect = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
+      root.querySelector('.message-stream')!.getBoundingClientRect = rect(0, 600);
+      const bubble = root.querySelector('.message-bubble')!;
+
+      for (const [spaceBelow, above] of [[169, true], [170, false]] as const) {
+        bubble.getBoundingClientRect = rect(380, 600 - spaceBelow);
+        triggerForRow(root, String(OWN_MESSAGE.id)).click();
+        expect(component.menuAbove()).toBe(above);
+        (component as any).closeMessageMenu();
+      }
+    });
+
     it('closes the image viewer, then the chat, with the browser Back', async () => {
       await open('Ada Lovelace');
       component.chatMessages.set([{ ...TEXT_MESSAGE, id: 41, type: 'IMAGE', media: btoa('image') }]);

@@ -645,9 +645,11 @@ export class Main implements OnInit, OnDestroy {
     }
     const bubbleRect = bubble.getBoundingClientRect();
     const viewportRect = viewport.getBoundingClientRect();
+    // With one, two or three items. They are 44px high on phones.
+    const [pinOnly, withDelete, withEdit] = this.phone.isPhone() ? [58, 111, 164] : [52, 100, 148];
     const menuHeight = !this.isSelfMessage(message)
-      ? 52
-      : (message.type === 'TEXT' ? 148 : 100);
+      ? pinOnly
+      : (message.type === 'TEXT' ? withEdit : withDelete);
     const spaceBelow = viewportRect.bottom - bubbleRect.bottom;
     const spaceAbove = bubbleRect.top - viewportRect.top;
     return spaceBelow < menuHeight + 6 && spaceAbove > spaceBelow;
