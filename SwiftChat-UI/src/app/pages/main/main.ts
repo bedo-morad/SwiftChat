@@ -24,6 +24,7 @@ import {
 
 const TYPING_SEND_INTERVAL_MS = 2000;
 const TYPING_EXPIRY_MS = 3000;
+const SOCKET_RETRY_MS = 5000;
 const RECORDING_LIMIT_MS = 30 * 60 * 1000;
 const RECORDING_TICK_MS = 250;
 
@@ -98,7 +99,8 @@ export class Main implements OnInit, OnDestroy {
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
   @ViewChild('deleteCancelButton') deleteCancelButton?: ElementRef<HTMLButtonElement>;
   @ViewChild('editTextarea') editTextarea?: ElementRef<HTMLTextAreaElement>;
-  private notificationSubscription: any;
+  private socketRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
   private typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastTypingSentAt = 0;
 
@@ -137,10 +139,16 @@ export class Main implements OnInit, OnDestroy {
     this.revokeLocalAudioUrls();
     this.typingTimers.forEach(timer => clearTimeout(timer));
     this.typingTimers.clear();
-    if (this.socketClient !== null) {
-      this.socketClient.disconnect();
-      this.notificationSubscription.unsubscribe();
-      this.socketClient = null;
+    this.destroyed = true;
+    if (this.socketRetryTimer) {
+      clearTimeout(this.socketRetryTimer);
+    }
+    const client = this.socketClient;
+    this.socketClient = null;
+    if (client?.connected) {
+      client.disconnect();
+    } else {
+      client?.ws.close();
     }
   }
 
@@ -963,27 +971,59 @@ export class Main implements OnInit, OnDestroy {
     return this.selectedChat().senderId as string;
   }
 
-  private initWebSocket() {
-    if (this.keycloakService.keycloak.tokenParsed?.sub) {
-      let ws = new SockJS('http://localhost:8080/ws');
-      this.socketClient = Stomp.over(ws)
-      const subUrl = `/user/${this.keycloakService.keycloak.tokenParsed?.sub}/chat`
-      this.socketClient.connect(
-        {'Authorization': `Bearer ${this.keycloakService.keycloak.token}`},
-        () => {
-          this.notificationSubscription = this.socketClient.subscribe(
-            subUrl,
-            (message: any) => {
-              console.log(message);
-              const notification: Notification = JSON.parse(message.body);
-              this.handleNotification(notification);
-            },
-            () => {
-              console.log('Subscription failed');
-            }
-          );
+  private async initWebSocket(reconnecting = false): Promise<void> {
+    const userId = this.keycloakService.keycloak.tokenParsed?.sub;
+    if (!userId) {
+      return;
+    }
+    // The backend checks the token only on CONNECT, so an open connection outlives
+    // it, but every new connection needs a current one.
+    let token: string;
+    try {
+      token = await this.keycloakService.getValidToken();
+    } catch {
+      this.retryWebSocket();
+      return;
+    }
+    if (this.destroyed) {
+      return;
+    }
+    const client: any = Stomp.over(new SockJS('http://localhost:8080/ws'));
+    // stompjs logs every frame by default, including the token and message contents.
+    client.debug = null;
+    this.socketClient = client;
+    client.connect(
+      {'Authorization': `Bearer ${token}`},
+      () => {
+        client.subscribe(`/user/${userId}/chat`, (message: any) => {
+          this.handleNotification(JSON.parse(message.body));
+        });
+        if (reconnecting) {
+          this.reloadAfterReconnect();
         }
-      )
+      },
+      () => {
+        // Called for an ERROR frame and again when the socket closes.
+        if (this.socketClient === client) {
+          this.socketClient = null;
+          this.retryWebSocket();
+        }
+      }
+    );
+  }
+
+  private retryWebSocket(): void {
+    if (!this.destroyed) {
+      this.socketRetryTimer = setTimeout(() => this.initWebSocket(true), SOCKET_RETRY_MS);
+    }
+  }
+
+  /** Notifications sent while disconnected are lost, so fetch what they would have changed. */
+  private reloadAfterReconnect(): void {
+    this.getAllChats();
+    const chatId = this.selectedChat().id;
+    if (chatId) {
+      this.getAllChatMessages(chatId);
     }
   }
 

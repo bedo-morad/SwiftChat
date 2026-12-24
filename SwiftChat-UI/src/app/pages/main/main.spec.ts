@@ -63,7 +63,8 @@ describe('Main', () => {
     getAllUsersExceptSelf: () => of([CONTACT]),
   };
   const keycloakService = {
-    keycloak: { tokenParsed: undefined },
+    keycloak: { tokenParsed: undefined as { sub: string } | undefined },
+    getValidToken: vi.fn(async () => 'token'),
     userId: 'current-user',
   };
 
