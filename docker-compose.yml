@@ -1,6 +1,7 @@
 services:
   postgres:
-    image: postgres:latest
+    # Pinned: a newer major version can't open the data an older one stored in the volume.
+    image: postgres:18
     container_name: postgres-sql-sc
     environment:
       POSTGRES_DB: SwiftChat
@@ -10,7 +11,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - postgres:/data/postgres
+      - postgres:/var/lib/postgresql
     networks:
       - SwiftChat
     restart: unless-stopped

@@ -105,7 +105,7 @@ flowchart LR
    docker compose up -d
    ```
 
-   The first run builds the login pages and can take several minutes. Keycloak then creates the `SwiftChat` realm and client by itself. If you ran SwiftChat before the login pages were added, read [Existing Keycloak containers](#existing-keycloak-containers) first.
+   The first run builds the login pages and can take several minutes. Keycloak then creates the `SwiftChat` realm and client by itself. If you already have SwiftChat containers from an older version, read [Existing containers](#existing-containers) first.
 
 2. Start the backend from `SwiftChat/`:
 
@@ -131,6 +131,8 @@ flowchart LR
 Notes:
 
 PostgreSQL uses `username` / `password` and Keycloak's [admin console](http://localhost:9090) uses `admin` / `admin`. These are for local development only.
+
+Chats and accounts are stored in the `postgres` and `keycloak` volumes, so they survive `docker compose down` and rebuilding the containers. `docker compose down -v` **deletes them**.
 
 The backend runs on `http://localhost:8080`; Keycloak runs on `http://localhost:9090`.
 
@@ -168,11 +170,11 @@ docker compose up -d --build keycloak
 
 `SwiftChat-Login/keycloak/SwiftChat-realm.json` sets up the realm and client. Keycloak reads it only when the realm does not exist yet. After editing the file, either make the same change in the admin console or start fresh. After 5 wrong passwords in a row an account is locked for a minute, and longer if it continues, up to 15 minutes. Two wrong passwords within a second also lock it for a minute. The login page does not say so, because that would reveal that the account exists.
 
-### Existing Keycloak containers
+### Existing containers
 
-Accounts are now stored in the `keycloak` volume. Before, they were stored inside the container, so the first `docker compose up -d` with this version replaces that container and **deletes its accounts**. They are not carried over.
+Older versions stored the chats, and before the login pages also the accounts, outside the `postgres` and `keycloak` volumes. The first `docker compose up -d` with this version replaces those containers, so you start with **an empty database**, and with no accounts if yours were made before the login pages. Nothing is carried over.
 
-Chats belong to Keycloak account ids. Someone who registers again gets a new id, so their old chats stay with the old user. To clear everything, **including all chats**, and start fresh:
+To clear everything, **including all chats and accounts**, and start fresh:
 
 ```bash
 docker compose down -v
