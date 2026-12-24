@@ -52,8 +52,20 @@ The Keycloak pages in `SwiftChat-Login/` use the same colors, radii, focus ring 
 
 ## Responsive Behavior
 
-Desktop and tablet retain utility rail, conversation list, and active chat side by side. Narrow screens may shrink the rail and list, but controls, message content, and media must not overlap or escape the viewport. No mobile drill-in flow is part of this system yet. At 620px and below, the image viewer uses the full width and moves previous/next into a solid 64px bottom bar.
+Above 620px, the utility rail, conversation list, and active chat stay side by side. Narrower windows may shrink the rail and list, but controls, message content, and media must not overlap or escape the viewport.
+
+At 620px and below, the app shows one screen at a time:
+
+- **Chat list:** full width. The rail becomes a 57px top bar with the brand mark on the left and account and log out on the right. The title is 1.6rem, and rows are 76px high with a divider that starts at the text. The "No conversation selected" panel is not shown.
+- **Conversation:** the whole screen, without the bar. The chat header starts with a back button. Bubbles take up to 84% of the width.
+- The header's back button and the browser's Back both return to the list and deselect the chat, so new messages count as unread. Back closes an open image viewer, delete dialog or contact list first.
+- Opening a chat moves focus to its name, not to the message box, which would open the keyboard. Going back moves focus to the chat's row.
+- Touch targets are at least 44px. Filters and message menus look smaller and extend their touch area.
+- Bars extend into the safe areas around a notch or home indicator, and their controls stay clear of them.
+- The image viewer uses the full width and moves previous/next into a solid 64px bottom bar.
+
+Crossing 620px keeps the open chat.
 
 ## Motion
 
-Use short color, border, and transform transitions only. Under `prefers-reduced-motion: reduce`, remove optional transitions and glow animation.
+Use short color, border, and transform transitions only. On phones, the screen being opened fades in over 180ms while moving 20px. Under `prefers-reduced-motion: reduce`, remove optional transitions and glow animation.
