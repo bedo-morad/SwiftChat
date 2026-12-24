@@ -65,6 +65,14 @@ public class Chat extends BaseAuditingEntity {
     }
 
     @Transient
+    public boolean isOtherParticipantOnline(final String userId) {
+        if (recipient.getId().equals(userId)) {
+            return sender.isUserOnline();
+        }
+        return recipient.isUserOnline();
+    }
+
+    @Transient
     public long getUnreadMessagesCount(final String senderId) {
         return messages
                 .stream()

@@ -14,7 +14,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { detectImageType, imageFileName, imageTimeLabel } from '../../../utils/image-attachment';
+import { detectImageType, imageDataUrl, imageFileName, imageTimeLabel } from '../../../utils/image-attachment';
 
 const DRAG_THRESHOLD_PX = 4;
 const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'];
@@ -74,6 +74,7 @@ export class ImageViewer {
     const subject = sender === 'You' ? 'Your image' : `Image from ${sender}`;
     return [subject, this.timeLabel()].filter(Boolean).join(', ');
   });
+  protected readonly imageDataUrl = imageDataUrl;
   protected readonly download = computed(() => {
     const image = this.current();
     if (!image) {
@@ -81,7 +82,7 @@ export class ImageViewer {
     }
     const type = detectImageType(image.media);
     return {
-      url: `data:${type.mime};base64,${image.media}`,
+      url: imageDataUrl(image.media),
       name: imageFileName(image.sentAt, type.extension),
     };
   });

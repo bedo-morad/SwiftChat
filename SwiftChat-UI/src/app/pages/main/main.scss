@@ -14,22 +14,16 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
 .app-shell {
   min-width: 320px;
   height: 100%;
-  padding: clamp(10px, 1.5vw, 22px);
   background: var(--swift-bg);
 }
 
 .workspace {
   width: 100%;
-  max-width: 1680px;
   height: 100%;
-  margin: 0 auto;
   display: grid;
   grid-template-columns: 64px minmax(280px, 360px) minmax(0, 1fr);
   overflow: hidden;
-  border: 1px solid var(--swift-border);
-  border-radius: 10px;
   background: var(--swift-surface);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
 }
 
 .utility-rail {
@@ -486,12 +480,8 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
 }
 
 @media (max-width: 900px) {
-  .app-shell { padding: 0; }
-
   .workspace {
     grid-template-columns: 54px minmax(230px, 32vw) minmax(0, 1fr);
-    border: 0;
-    border-radius: 0;
   }
 
   .utility-rail { padding-inline: 8px; }

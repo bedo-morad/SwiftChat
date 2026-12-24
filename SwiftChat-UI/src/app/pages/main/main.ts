@@ -16,8 +16,9 @@ import {Notification} from './notification';
 import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './image-viewer/image-viewer';
+import {mergeMessages} from './merge-messages';
 import {StickToBottom} from './stick-to-bottom';
-import {imageTimeLabel} from '../../utils/image-attachment';
+import {imageDataUrl, imageTimeLabel, isSupportedImage} from '../../utils/image-attachment';
 import {
   formatRecordingTimer as formatRecordingTimerUtil,
   selectRecorderMimeType
@@ -25,8 +26,15 @@ import {
 
 const TYPING_SEND_INTERVAL_MS = 2000;
 const TYPING_EXPIRY_MS = 3000;
+const SOCKET_RETRY_MS = 5000;
 const RECORDING_LIMIT_MS = 30 * 60 * 1000;
 const RECORDING_TICK_MS = 250;
+// Same as spring.servlet.multipart.max-file-size. Checked here because the server
+// closes the connection on a larger file, so no status reaches the browser.
+const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
+const IMAGE_TOO_LARGE_MESSAGE = 'Images can be up to 50 MB';
+const UNSUPPORTED_IMAGE_MESSAGE = 'Only JPG, PNG, GIF and WebP images can be sent';
+const IMAGE_SEND_FAILED_MESSAGE = 'Could not send image. Try again.';
 
 @Component({
   selector: 'app-main',
@@ -101,7 +109,10 @@ export class Main implements OnInit, OnDestroy {
   @ViewChild(StickToBottom) private stickToBottom?: StickToBottom;
   @ViewChild('deleteCancelButton') deleteCancelButton?: ElementRef<HTMLButtonElement>;
   @ViewChild('editTextarea') editTextarea?: ElementRef<HTMLTextAreaElement>;
-  private notificationSubscription: any;
+  private socketRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
+  // Kept so that a list requested before a deletion cannot bring the message back.
+  private readonly deletedMessageIds = new Set<number>();
   private typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastTypingSentAt = 0;
 
@@ -140,10 +151,16 @@ export class Main implements OnInit, OnDestroy {
     this.revokeLocalAudioUrls();
     this.typingTimers.forEach(timer => clearTimeout(timer));
     this.typingTimers.clear();
-    if (this.socketClient !== null) {
-      this.socketClient.disconnect();
-      this.notificationSubscription.unsubscribe();
-      this.socketClient = null;
+    this.destroyed = true;
+    if (this.socketRetryTimer) {
+      clearTimeout(this.socketRetryTimer);
+    }
+    const client = this.socketClient;
+    this.socketClient = null;
+    if (client?.connected) {
+      client.disconnect();
+    } else {
+      client?.ws.close();
     }
   }
 
@@ -153,10 +170,19 @@ export class Main implements OnInit, OnDestroy {
   }
 
   private getAllChats(): void {
+    const chatsBefore = this.chats();
     this.chatService.getChatsByRecipientId()
       .subscribe({
         next: (res) => {
-          this.chats.set(res);
+          const chatId = this.selectedChat().id;
+          const pinIn = (chats: ChatResponse[]) => chats.find(chat => chat.id === chatId)?.pinnedMessageId ?? null;
+          const pinBefore = pinIn(chatsBefore);
+          const pinNow = pinIn(this.chats());
+          this.chats.set(res.map(chat => chat.id === chatId ? {...chat, unreadCount: 0} : chat));
+          if (res.some(chat => chat.id === chatId)) {
+            // A pin changed while the request was running is newer than its answer.
+            this.applyPinnedMessageId(chatId, pinNow === pinBefore ? pinIn(res) : pinNow);
+          }
         }
       })
   }
@@ -229,16 +255,37 @@ export class Main implements OnInit, OnDestroy {
   }
 
   private getAllChatMessages(chatId: string) {
+    const before = this.chatMessages();
     this.messageService.getMessagesByChatId({
       'chatId': chatId,
     }).subscribe({
       next: (messages) => {
         // A slow response must not replace the messages of a chat opened since.
         if (this.selectedChat().id === chatId) {
-          this.chatMessages.set(messages);
+          const current = this.chatMessages();
+          const merged = mergeMessages(before, current, messages, this.deletedMessageIds);
+          this.keepLocalAudio(current, merged);
+          this.chatMessages.set(merged);
         }
       }
     })
+  }
+
+  private keepLocalAudio(from: MessageResponse[], to: MessageResponse[]): void {
+    for (const message of from) {
+      const url = this.localAudioUrls.get(message);
+      const replacement = url && to.find(candidate => candidate.id === message.id);
+      if (replacement) {
+        this.localAudioUrls.set(replacement, url);
+      }
+    }
+  }
+
+  /** The message may already be listed, when a reload finished before its notification or response. */
+  private appendMessage(message: MessageResponse): void {
+    this.chatMessages.update(messages =>
+      message.id != null && messages.some(listed => listed.id === message.id) ? messages : [...messages, message]
+    );
   }
 
   private setMessagesToSeen() {
@@ -542,6 +589,7 @@ export class Main implements OnInit, OnDestroy {
     const removed = index >= 0 ? this.chatMessages()[index] : null;
     const wasPinned = this.pinnedMessageId() === messageId;
     this.deleteCandidate.set(null);
+    this.deletedMessageIds.add(messageId);
     if (removed) {
       this.chatMessages.update(messages => messages.filter(message => message.id !== messageId));
       if (wasPinned && this.selectedChat().id === chatId) {
@@ -558,6 +606,7 @@ export class Main implements OnInit, OnDestroy {
         if (error?.status === 404) {
           return;
         }
+        this.deletedMessageIds.delete(messageId);
         if (removed && this.selectedChat().id === chatId) {
           this.chatMessages.update(messages => {
             if (messages.some(message => message.id === messageId)) {
@@ -596,20 +645,40 @@ export class Main implements OnInit, OnDestroy {
     return !!chatId && this.typingChats().has(chatId);
   }
 
+  protected readonly imageDataUrl = imageDataUrl;
+
   protected uploadMedia(target: EventTarget | null) {
     const file = this.extractFileFromTarget(target);
-    if (file !== null) {
+    if (file) {
+      // Without this, picking the same file again would not fire a change event.
+      (target as HTMLInputElement).value = '';
+      const chatId = this.selectedChat().id;
+      if (!chatId) {
+        return;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        this.toast.error(IMAGE_TOO_LARGE_MESSAGE);
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         if (reader.result) {
-          const mediaLines = reader.result.toString().split(',')[1];
+          const mediaLines = reader.result.toString().split(',')[1] ?? '';
+          if (!isSupportedImage(mediaLines)) {
+            this.toast.error(UNSUPPORTED_IMAGE_MESSAGE);
+            return;
+          }
           this.messageService.uploadMessage({
-            'chatId': this.selectedChat().id as string,
+            chatId,
             body: {
               file: file
             }
           }).subscribe({
             next: (res) => {
+              this.updateChatPreview(chatId, 'Attachment', false);
+              if (this.selectedChat().id !== chatId) {
+                return;
+              }
               const message: MessageResponse = {
                 id: res?.id,
                 senderId: this.getSenderId(),
@@ -620,11 +689,15 @@ export class Main implements OnInit, OnDestroy {
                 media: mediaLines,
                 createdAt: new Date().toString()
               };
-              this.chatMessages.update((messages) => [...messages, message]);
+              this.appendMessage(message);
+            },
+            error: (error) => {
+              this.toast.error(error?.status === 400 ? UNSUPPORTED_IMAGE_MESSAGE : IMAGE_SEND_FAILED_MESSAGE);
             }
           })
         }
       }
+      reader.onerror = () => this.toast.error(IMAGE_SEND_FAILED_MESSAGE);
       reader.readAsDataURL(file);
     }
   }
@@ -867,7 +940,7 @@ export class Main implements OnInit, OnDestroy {
             recipientId: this.getRecipientId(),
             createdAt: new Date().toString()
           };
-          this.chatMessages.update((messages) => [...messages, message]);
+          this.appendMessage(message);
           const url = URL.createObjectURL(blob);
           this.localAudioObjectUrls.add(url);
           this.localAudioUrls.set(message, url);
@@ -945,7 +1018,7 @@ export class Main implements OnInit, OnDestroy {
             return {...chat, lastMessage: this.messageContent, lastMessageTime: new Date().toString()};
           });
           this.updateChatPreview(this.selectedChat().id as string, this.messageContent, false);
-          this.chatMessages.update((messages) => [...messages, message]);
+          this.appendMessage(message);
           this.messageContent = '';
           this.showEmojis.set(false);
         }
@@ -967,27 +1040,59 @@ export class Main implements OnInit, OnDestroy {
     return this.selectedChat().senderId as string;
   }
 
-  private initWebSocket() {
-    if (this.keycloakService.keycloak.tokenParsed?.sub) {
-      let ws = new SockJS('http://localhost:8080/ws');
-      this.socketClient = Stomp.over(ws)
-      const subUrl = `/user/${this.keycloakService.keycloak.tokenParsed?.sub}/chat`
-      this.socketClient.connect(
-        {'Authorization': `Bearer ${this.keycloakService.keycloak.token}`},
-        () => {
-          this.notificationSubscription = this.socketClient.subscribe(
-            subUrl,
-            (message: any) => {
-              console.log(message);
-              const notification: Notification = JSON.parse(message.body);
-              this.handleNotification(notification);
-            },
-            () => {
-              console.log('Subscription failed');
-            }
-          );
+  private async initWebSocket(reconnecting = false): Promise<void> {
+    const userId = this.keycloakService.keycloak.tokenParsed?.sub;
+    if (!userId) {
+      return;
+    }
+    // The backend checks the token only on CONNECT, so an open connection outlives
+    // it, but every new connection needs a current one.
+    let token: string;
+    try {
+      token = await this.keycloakService.getValidToken();
+    } catch {
+      this.retryWebSocket();
+      return;
+    }
+    if (this.destroyed) {
+      return;
+    }
+    const client: any = Stomp.over(new SockJS('http://localhost:8080/ws'));
+    // stompjs logs every frame by default, including the token and message contents.
+    client.debug = null;
+    this.socketClient = client;
+    client.connect(
+      {'Authorization': `Bearer ${token}`},
+      () => {
+        client.subscribe(`/user/${userId}/chat`, (message: any) => {
+          this.handleNotification(JSON.parse(message.body));
+        });
+        if (reconnecting) {
+          this.reloadAfterReconnect();
         }
-      )
+      },
+      () => {
+        // Called for an ERROR frame and again when the socket closes.
+        if (this.socketClient === client) {
+          this.socketClient = null;
+          this.retryWebSocket();
+        }
+      }
+    );
+  }
+
+  private retryWebSocket(): void {
+    if (!this.destroyed) {
+      this.socketRetryTimer = setTimeout(() => this.initWebSocket(true), SOCKET_RETRY_MS);
+    }
+  }
+
+  /** Notifications sent while disconnected are lost, so fetch what they would have changed. */
+  private reloadAfterReconnect(): void {
+    this.getAllChats();
+    const chatId = this.selectedChat().id;
+    if (chatId) {
+      this.getAllChatMessages(chatId);
     }
   }
 
@@ -1029,7 +1134,7 @@ export class Main implements OnInit, OnDestroy {
           const lastMessage = this.previewTextFor(notification);
           this.selectedChat.update(chat => ({...chat, lastMessage, lastMessageTime: new Date().toString()}));
           this.updateChatPreview(notification.chatId as string, lastMessage, false);
-          this.chatMessages.update((messages) => [...messages, message]);
+          this.appendMessage(message);
           break;
         case 'SEEN':
           this.chatMessages.update(messages =>
@@ -1066,6 +1171,8 @@ export class Main implements OnInit, OnDestroy {
     if (this.selectedChat()?.id === notification.chatId && messageId != null) {
       const index = this.chatMessages().findIndex(message => message.id === messageId);
       if (index < 0) {
+        // Not loaded yet. A running request may have read it before the edit.
+        this.getAllChatMessages(notification.chatId as string);
         return;
       }
       const wasLast = index === this.chatMessages().length - 1;
@@ -1095,6 +1202,9 @@ export class Main implements OnInit, OnDestroy {
 
   private handleDeletedNotification(notification: Notification): void {
     const messageId = notification.messageId;
+    if (messageId != null) {
+      this.deletedMessageIds.add(messageId);
+    }
     if (this.openMenuMessageId() != null && this.openMenuMessageId() === messageId) {
       this.closeMessageMenu();
     }
