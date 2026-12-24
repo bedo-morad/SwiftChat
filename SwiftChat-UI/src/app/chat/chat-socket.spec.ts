@@ -160,6 +160,24 @@ describe('ChatSocket', () => {
     expect(reconnects).toBe(1);
   });
 
+  it('keeps delivering events after a subscriber throws, and reports the error', async () => {
+    const seen: ChatEvent['type'][] = [];
+    socket.events.subscribe(({ type }) => {
+      seen.push(type);
+      if (type === 'TYPING') {
+        throw new Error('broken subscriber');
+      }
+    });
+    await start();
+    sockets[0].accept();
+    sockets[0].notify('{"type":"TYPING"}');
+    // RxJS rethrows the error from a timer, where the browser reports it.
+    expect(() => vi.advanceTimersByTime(0)).toThrow('broken subscriber');
+
+    sockets[0].notify('{"type":"SEEN"}');
+    expect(seen).toEqual(['TYPING', 'SEEN']);
+  });
+
   it('sends a typing signal only while connected', async () => {
     expect(socket.sendTyping('chat-1')).toBe(false);
     await start();
