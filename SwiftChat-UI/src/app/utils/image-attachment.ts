@@ -45,6 +45,17 @@ export function detectImageType(base64: string): ImageType {
   return JPEG;
 }
 
+/** Whether a base64 payload is an image type the app sends: JPG, PNG, GIF or WebP. */
+export function isSupportedImage(base64: string): boolean {
+  // detectImageType falls back to JPEG, so check that signature (FF D8 FF) here.
+  return base64.startsWith('/9j/')
+    || ['image/png', 'image/gif', 'image/webp'].includes(detectImageType(base64).mime);
+}
+
+export function imageDataUrl(base64: string): string {
+  return `data:${detectImageType(base64).mime};base64,${base64}`;
+}
+
 function parseDate(value: string | undefined): Date | null {
   const date = new Date(value ?? '');
   return Number.isNaN(date.getTime()) ? null : date;
