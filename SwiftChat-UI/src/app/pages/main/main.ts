@@ -161,18 +161,18 @@ export class Main implements OnInit, OnDestroy {
   }
 
   private getAllChats(): void {
-    const openId = this.selectedChat().id;
-    const pinnedBefore = this.pinnedMessageId();
+    const chatsBefore = this.chats();
     this.chatService.getChatsByRecipientId()
       .subscribe({
         next: (res) => {
           const chatId = this.selectedChat().id;
+          const pinIn = (chats: ChatResponse[]) => chats.find(chat => chat.id === chatId)?.pinnedMessageId ?? null;
+          const pinBefore = pinIn(chatsBefore);
+          const pinNow = pinIn(this.chats());
           this.chats.set(res.map(chat => chat.id === chatId ? {...chat, unreadCount: 0} : chat));
-          const openChat = res.find(chat => chat.id === chatId);
-          if (openChat) {
+          if (res.some(chat => chat.id === chatId)) {
             // A pin changed while the request was running is newer than its answer.
-            const unchanged = chatId === openId && this.pinnedMessageId() === pinnedBefore;
-            this.applyPinnedMessageId(chatId, unchanged ? openChat.pinnedMessageId : this.pinnedMessageId());
+            this.applyPinnedMessageId(chatId, pinNow === pinBefore ? pinIn(res) : pinNow);
           }
         }
       })

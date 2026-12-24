@@ -14,7 +14,7 @@ export function mergeMessages(
   loaded: MessageResponse[],
   deletedIds: ReadonlySet<number>
 ): MessageResponse[] {
-  const beforeById = new Map(before.map(message => [message.id, message]));
+  const beforeIds = new Set(before.map(message => message.id));
   const currentById = new Map(current.map(message => [message.id, message]));
   const loadedIds = new Set(loaded.map(message => message.id));
 
@@ -23,17 +23,19 @@ export function mergeMessages(
     if (!shown) {
       return message;
     }
-    const old = beforeById.get(message.id);
-    if (!old || !sameText(old, shown)) {
-      return shown; // Added or edited since the request started.
-    }
+    // Requests can overlap, so either copy can be the older one.
+    const newer = editTime(shown) > editTime(message) ? shown : message;
     const state = shown.state === 'SEEN' ? shown.state : message.state;
-    return sameText(shown, message) && shown.state === state ? shown : {...message, state};
+    const unchanged = shown.content === newer.content
+      && editTime(shown) === editTime(newer)
+      && shown.state === state;
+    return unchanged ? shown : {...newer, state};
   });
-  const addedSince = current.filter(message => !loadedIds.has(message.id) && !beforeById.has(message.id));
+  const addedSince = current.filter(message => !loadedIds.has(message.id) && !beforeIds.has(message.id));
   return [...merged, ...addedSince];
 }
 
-function sameText(a: MessageResponse, b: MessageResponse): boolean {
-  return a.content === b.content && (a.editedAt ?? null) === (b.editedAt ?? null);
+/** Parsed, because the same time can have fewer digits once it comes from the database. */
+function editTime(message: MessageResponse): number {
+  return message.editedAt ? Date.parse(message.editedAt) : 0;
 }

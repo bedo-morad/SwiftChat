@@ -212,6 +212,44 @@ describe('Main WebSocket', () => {
       expect(fixture.componentInstance.chats()[0].unreadCount).toBe(0);
     });
 
+    describe('while the chat list is still reloading', () => {
+      let chats: Subject<ChatResponse[]>;
+
+      beforeEach(async () => {
+        fixture.componentInstance.chats.set([CHAT]);
+        connect(sockets[0]);
+        chats = new Subject();
+        getChats.mockReturnValueOnce(chats);
+        sockets[0].close();
+        await vi.advanceTimersByTimeAsync(5000);
+        connect(sockets[1]);
+        (fixture.componentInstance as any).chatSelected(CHAT);
+      });
+
+      it('shows a pin missed while offline in a chat opened meanwhile', () => {
+        chats.next([{ ...CHAT, pinnedMessageId: 1 }]);
+        expect(fixture.componentInstance.pinnedMessageId()).toBe(1);
+      });
+
+      it('keeps a pin that changed meanwhile', () => {
+        notify({ type: 'PIN', messageId: 2, pinnedMessageId: 2 });
+        chats.next([{ ...CHAT, pinnedMessageId: 1 }]);
+        expect(fixture.componentInstance.pinnedMessageId()).toBe(2);
+        expect(fixture.componentInstance.chats()[0].pinnedMessageId).toBe(2);
+      });
+    });
+
+    it('reloads again when an edit arrives, whichever answer comes last', async () => {
+      open([]);
+      await reconnect();
+      const second = new Subject<MessageResponse[]>();
+      getMessages.mockReturnValueOnce(second);
+      notify({ type: 'EDIT', messageId: 1, content: 'new' });
+      answer.next([text(1, 'old')]);
+      second.next([{ ...text(1, 'new'), editedAt: '2026-01-01T10:00:00' }]);
+      expect(shown()).toEqual(['new']);
+    });
+
     it('keeps the unread badge of a chat that is not open', async () => {
       open([text(1)]);
       fixture.componentInstance.selectedChat.set({});
