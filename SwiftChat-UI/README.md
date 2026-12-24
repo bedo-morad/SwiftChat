@@ -12,6 +12,10 @@ ng serve
 
 Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
 
+## Service URLs
+
+The backend URL, the Keycloak URL, realm and client, and the app's own URL are in `src/app/config.ts`. Change them there, not in the API client.
+
 ## Code scaffolding
 
 Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
