@@ -28,7 +28,7 @@ Use `Segoe UI Variable`, `Segoe UI`, and the platform sans-serif fallback. Inter
 
 ## Geometry
 
-Controls and message bubbles use 6-8px radii. Avatars, presence dots, and unread counters remain circular. Panels are not floating cards; borders separate the three workspace zones.
+Controls and message bubbles use 6-8px radii. Avatars, presence dots, and unread counters remain circular. The app fills the browser window with no outer gap, border or shadow. Panels are not floating cards; borders separate the three workspace zones.
 
 ## Components
 
