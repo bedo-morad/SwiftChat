@@ -12,7 +12,7 @@ import {EmojiData} from '@ctrl/ngx-emoji-mart/ngx-emoji';
 import {MessageRequest} from '../../services/models/message-request';
 import SockJS from 'sockjs-client';
 import {Stomp} from 'stompjs/lib/stomp.js';
-import {Notification} from './notification';
+import {ChatEvent, DeletedEvent, EditEvent, NewMessageEvent, PinEvent, UnpinEvent} from '../../chat/chat-event';
 import {PhoneNavigation} from './phone-navigation';
 import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
@@ -1170,7 +1170,7 @@ export class Main implements OnInit, OnDestroy {
     }
   }
 
-  private handleNotification(notification: Notification) {
+  private handleNotification(notification: ChatEvent) {
     if (!notification) return;
     if (notification.type === 'TYPING') {
       if (notification.chatId) this.markTyping(notification.chatId);
@@ -1240,7 +1240,7 @@ export class Main implements OnInit, OnDestroy {
     }
   }
 
-  private handleEditedNotification(notification: Notification): void {
+  private handleEditedNotification(notification: EditEvent): void {
     const messageId = notification.messageId;
     if (this.selectedChat()?.id === notification.chatId && messageId != null) {
       const index = this.chatMessages().findIndex(message => message.id === messageId);
@@ -1267,14 +1267,14 @@ export class Main implements OnInit, OnDestroy {
     }
   }
 
-  private handlePinNotification(notification: Notification): void {
+  private handlePinNotification(notification: PinEvent | UnpinEvent): void {
     const pinnedId = notification.type === 'PIN'
       ? (notification.pinnedMessageId ?? notification.messageId ?? null)
       : (notification.pinnedMessageId ?? null);
     this.applyPinnedMessageId(notification.chatId, pinnedId);
   }
 
-  private handleDeletedNotification(notification: Notification): void {
+  private handleDeletedNotification(notification: DeletedEvent): void {
     const messageId = notification.messageId;
     if (messageId != null) {
       this.deletedMessageIds.add(messageId);
@@ -1303,7 +1303,7 @@ export class Main implements OnInit, OnDestroy {
     }
   }
 
-  private previewTextFor(notification: Notification): string | undefined {
+  private previewTextFor(notification: NewMessageEvent): string | undefined {
     if (notification.type === 'IMAGE') {
       return 'Attachment';
     }
