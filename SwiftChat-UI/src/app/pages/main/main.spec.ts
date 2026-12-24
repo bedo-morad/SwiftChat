@@ -441,7 +441,7 @@ describe('Main', () => {
     fixture.detectChanges();
     openChatWithMessages(root);
 
-    const file = new File(['img'], 'photo.jpg', {type: 'image/jpeg'});
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'photo.jpg', {type: 'image/jpeg'});
     (component as any).uploadMedia({files: [file]});
     await new Promise(resolve => setTimeout(resolve, 30));
     fixture.detectChanges();
@@ -449,6 +449,49 @@ describe('Main', () => {
     expect(messageService.uploadMessage).toHaveBeenCalledWith(expect.objectContaining({chatId: 'chat-1'}));
     expect(component.chatMessages().at(-1)?.id).toBe(78);
     expect(component.chatMessages().at(-1)?.type).toBe('IMAGE');
+  });
+
+  it('offers only displayable image types in the file picker', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    expect(root.querySelector<HTMLInputElement>('input[type="file"]')?.accept)
+      .toBe('image/jpeg, image/png, image/gif, image/webp');
+  });
+
+  it('refuses a file that is not a supported image without uploading it', async () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.uploadMessage.mockClear();
+    const before = component.chatMessages();
+    const target = {files: [new File(['<svg/>'], 'photo.png', {type: 'image/png'})], value: 'photo.png'};
+
+    (component as any).uploadMedia(target);
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+
+    expect(toast.error).toHaveBeenCalledWith('Only JPG, PNG, GIF and WebP images can be sent');
+    expect(messageService.uploadMessage).not.toHaveBeenCalled();
+    expect(component.chatMessages()).toBe(before);
+    expect(target.value).toBe('');
+  });
+
+  it.each([
+    [400, 'Only JPG, PNG, GIF and WebP images can be sent'],
+    [500, 'Could not send image. Try again.'],
+  ])('shows a message and adds nothing when the upload fails with %i', async (status, text) => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.uploadMessage.mockImplementationOnce(() => throwError(() => ({status})));
+    const before = component.chatMessages();
+
+    (component as any).uploadMedia({files: [new File(['GIF89a'], 'photo.gif', {type: 'image/gif'})]});
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+
+    expect(toast.error).toHaveBeenCalledWith(text);
+    expect(component.chatMessages()).toBe(before);
   });
 
   it('carries the server id on a locally recorded voice message', () => {
