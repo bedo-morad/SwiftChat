@@ -118,6 +118,10 @@ export class TemplateComponent {
         return !messagesPerField.existsError('username');
       case 'login-recovery-authn-code-input.ftl':
         return !messagesPerField.existsError('recoveryCodeInput');
+      case 'login-oauth2-device-verify-user-code.ftl':
+      case 'delete-account-confirm.ftl':
+      case 'login-x509-info.ftl':
+        return true;
       default:
         return undefined;
     }
