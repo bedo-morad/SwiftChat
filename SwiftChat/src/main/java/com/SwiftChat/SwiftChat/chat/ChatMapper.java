@@ -13,7 +13,7 @@ public class ChatMapper {
                 .unreadCount(chat.getUnreadMessagesCount(senderId))
                 .lastMessage(chat.getLastMessage())
                 .lastMessageTime(chat.getLastMessageTime())
-                .isRecipientOnline(chat.getRecipient().isUserOnline())
+                .isRecipientOnline(chat.isOtherParticipantOnline(senderId))
                 .senderId(chat.getSender().getId())
                 .recipientId(chat.getRecipient().getId())
                 .favoritedAt(favoritedAt)

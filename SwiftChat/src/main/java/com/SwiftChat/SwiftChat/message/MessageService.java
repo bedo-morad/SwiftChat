@@ -114,6 +114,7 @@ public class MessageService {
                         type == MessageType.AUDIO ? NotificationType.AUDIO : NotificationType.IMAGE,
                         chat.getId(), savedMessage.getId(), senderId, recipientId)
                 .messageType(type)
+                .chatName(chat.getTargetChatName(senderId))
                 .media(type == MessageType.AUDIO ? null : FileUtils.readFileFromLocation(filePath))
                 .build();
         registerAfterCommit(() -> notificationService.sendNotification(recipientId, notification));

@@ -46,6 +46,7 @@ import static org.mockito.Mockito.when;
 class MessageServiceTest {
 
     private static final byte[] EBML_BYTES = {(byte) 0x1A, (byte) 0x45, (byte) 0xDF, (byte) 0xA3, 0x01, 0x02};
+    private static final byte[] PNG_BYTES = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
 
     @Mock
     private MessageRepository messageRepository;
@@ -144,6 +145,34 @@ class MessageServiceTest {
         assertThat(notification.getMessageType()).isEqualTo(MessageType.AUDIO);
         assertThat(notification.getMessageId()).isEqualTo(42L);
         assertThat(notification.getMedia()).isNull();
+    }
+
+    static Stream<Arguments> uploadsByEachParticipant() {
+        return Stream.of(
+                Arguments.of(MessageType.IMAGE, "sender-1", "recipient-1", "Ada Lovelace"),
+                Arguments.of(MessageType.IMAGE, "recipient-1", "sender-1", "Alan Turing"),
+                Arguments.of(MessageType.AUDIO, "sender-1", "recipient-1", "Ada Lovelace"),
+                Arguments.of(MessageType.AUDIO, "recipient-1", "sender-1", "Alan Turing")
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("uploadsByEachParticipant")
+    void uploadNotifiesWithTheUploadersNameAsChatName(MessageType type, String uploaderId, String notifiedId,
+                                                      String expectedChatName) {
+        chat.getSender().setFirstName("Ada");
+        chat.getSender().setLastName("Lovelace");
+        chat.getRecipient().setFirstName("Alan");
+        chat.getRecipient().setLastName("Turing");
+        MockMultipartFile file = type == MessageType.AUDIO
+                ? new MockMultipartFile("file", "voice.webm", "audio/webm;codecs=opus", EBML_BYTES)
+                : new MockMultipartFile("file", "photo.png", "image/png", PNG_BYTES);
+
+        messageService.uploadMessageMedia("chat-1", file, type, authFor(uploaderId));
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).sendNotification(eq(notifiedId), captor.capture());
+        assertThat(captor.getValue().getChatName()).isEqualTo(expectedChatName);
     }
 
     @Test
