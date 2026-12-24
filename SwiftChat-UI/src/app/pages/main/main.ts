@@ -16,6 +16,7 @@ import {Notification} from './notification';
 import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './image-viewer/image-viewer';
+import {mergeMessages} from './merge-messages';
 import {imageTimeLabel} from '../../utils/image-attachment';
 import {
   formatRecordingTimer as formatRecordingTimerUtil,
@@ -101,6 +102,8 @@ export class Main implements OnInit, OnDestroy {
   @ViewChild('editTextarea') editTextarea?: ElementRef<HTMLTextAreaElement>;
   private socketRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
+  // Kept so that a list requested before a deletion cannot bring the message back.
+  private readonly deletedMessageIds = new Set<number>();
   private typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastTypingSentAt = 0;
 
@@ -158,10 +161,19 @@ export class Main implements OnInit, OnDestroy {
   }
 
   private getAllChats(): void {
+    const openId = this.selectedChat().id;
+    const pinnedBefore = this.pinnedMessageId();
     this.chatService.getChatsByRecipientId()
       .subscribe({
         next: (res) => {
-          this.chats.set(res);
+          const chatId = this.selectedChat().id;
+          this.chats.set(res.map(chat => chat.id === chatId ? {...chat, unreadCount: 0} : chat));
+          const openChat = res.find(chat => chat.id === chatId);
+          if (openChat) {
+            // A pin changed while the request was running is newer than its answer.
+            const unchanged = chatId === openId && this.pinnedMessageId() === pinnedBefore;
+            this.applyPinnedMessageId(chatId, unchanged ? openChat.pinnedMessageId : this.pinnedMessageId());
+          }
         }
       })
   }
@@ -233,16 +245,37 @@ export class Main implements OnInit, OnDestroy {
   }
 
   private getAllChatMessages(chatId: string) {
+    const before = this.chatMessages();
     this.messageService.getMessagesByChatId({
       'chatId': chatId,
     }).subscribe({
       next: (messages) => {
         // A slow response must not replace the messages of a chat opened since.
         if (this.selectedChat().id === chatId) {
-          this.chatMessages.set(messages);
+          const current = this.chatMessages();
+          const merged = mergeMessages(before, current, messages, this.deletedMessageIds);
+          this.keepLocalAudio(current, merged);
+          this.chatMessages.set(merged);
         }
       }
     })
+  }
+
+  private keepLocalAudio(from: MessageResponse[], to: MessageResponse[]): void {
+    for (const message of from) {
+      const url = this.localAudioUrls.get(message);
+      const replacement = url && to.find(candidate => candidate.id === message.id);
+      if (replacement) {
+        this.localAudioUrls.set(replacement, url);
+      }
+    }
+  }
+
+  /** The message may already be listed, when a reload finished before its notification or response. */
+  private appendMessage(message: MessageResponse): void {
+    this.chatMessages.update(messages =>
+      message.id != null && messages.some(listed => listed.id === message.id) ? messages : [...messages, message]
+    );
   }
 
   private setMessagesToSeen() {
@@ -546,6 +579,7 @@ export class Main implements OnInit, OnDestroy {
     const removed = index >= 0 ? this.chatMessages()[index] : null;
     const wasPinned = this.pinnedMessageId() === messageId;
     this.deleteCandidate.set(null);
+    this.deletedMessageIds.add(messageId);
     if (removed) {
       this.chatMessages.update(messages => messages.filter(message => message.id !== messageId));
       if (wasPinned && this.selectedChat().id === chatId) {
@@ -562,6 +596,7 @@ export class Main implements OnInit, OnDestroy {
         if (error?.status === 404) {
           return;
         }
+        this.deletedMessageIds.delete(messageId);
         if (removed && this.selectedChat().id === chatId) {
           this.chatMessages.update(messages => {
             if (messages.some(message => message.id === messageId)) {
@@ -624,7 +659,7 @@ export class Main implements OnInit, OnDestroy {
                 media: mediaLines,
                 createdAt: new Date().toString()
               };
-              this.chatMessages.update((messages) => [...messages, message]);
+              this.appendMessage(message);
             }
           })
         }
@@ -871,7 +906,7 @@ export class Main implements OnInit, OnDestroy {
             recipientId: this.getRecipientId(),
             createdAt: new Date().toString()
           };
-          this.chatMessages.update((messages) => [...messages, message]);
+          this.appendMessage(message);
           const url = URL.createObjectURL(blob);
           this.localAudioObjectUrls.add(url);
           this.localAudioUrls.set(message, url);
@@ -949,7 +984,7 @@ export class Main implements OnInit, OnDestroy {
             return {...chat, lastMessage: this.messageContent, lastMessageTime: new Date().toString()};
           });
           this.updateChatPreview(this.selectedChat().id as string, this.messageContent, false);
-          this.chatMessages.update((messages) => [...messages, message]);
+          this.appendMessage(message);
           this.messageContent = '';
           this.showEmojis.set(false);
         }
@@ -1065,7 +1100,7 @@ export class Main implements OnInit, OnDestroy {
           const lastMessage = this.previewTextFor(notification);
           this.selectedChat.update(chat => ({...chat, lastMessage, lastMessageTime: new Date().toString()}));
           this.updateChatPreview(notification.chatId as string, lastMessage, false);
-          this.chatMessages.update((messages) => [...messages, message]);
+          this.appendMessage(message);
           break;
         case 'SEEN':
           this.chatMessages.update(messages =>
@@ -1102,6 +1137,8 @@ export class Main implements OnInit, OnDestroy {
     if (this.selectedChat()?.id === notification.chatId && messageId != null) {
       const index = this.chatMessages().findIndex(message => message.id === messageId);
       if (index < 0) {
+        // Not loaded yet. A running request may have read it before the edit.
+        this.getAllChatMessages(notification.chatId as string);
         return;
       }
       const wasLast = index === this.chatMessages().length - 1;
@@ -1131,6 +1168,9 @@ export class Main implements OnInit, OnDestroy {
 
   private handleDeletedNotification(notification: Notification): void {
     const messageId = notification.messageId;
+    if (messageId != null) {
+      this.deletedMessageIds.add(messageId);
+    }
     if (this.openMenuMessageId() != null && this.openMenuMessageId() === messageId) {
       this.closeMessageMenu();
     }
