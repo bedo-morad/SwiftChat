@@ -64,7 +64,8 @@
           </button>
         }
 
-        <div #scrollableDiv class="message-stream" tabindex="-1" aria-live="polite" (click)="closeMessageMenu()">
+        <div #scrollableDiv class="message-stream" [appStickToBottom]="streamContent" tabindex="-1" aria-live="polite" (click)="closeMessageMenu()">
+          <div #streamContent>
           @for (message of chatMessages(); track message.id ?? $index) {
             <article class="message-row" [class.self-message]="isSelfMessage(message)" [attr.id]="message.id != null ? 'message-' + message.id : null" [attr.data-message-id]="message.id">
               <div class="message-bubble" [class.has-open-menu]="isMenuFor(message)" [class.has-media]="message.type !== 'TEXT' && message.type !== 'AUDIO' && !!message.media" [class.pinned-highlight]="highlightedMessageId() === message.id">
@@ -160,6 +161,7 @@
               </div>
             </article>
           }
+          </div>
         </div>
 
         <footer class="composer">

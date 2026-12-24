@@ -69,6 +69,10 @@ describe('Main', () => {
   };
 
   beforeEach(async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe(): void {}
+      disconnect(): void {}
+    });
     chatService.createChat.mockClear();
     chatService.getChatsByRecipientId.mockClear();
     chatService.getChatsByRecipientId.mockImplementation(() => of(CHATS.map(chat => ({ ...chat }))));
@@ -1125,6 +1129,23 @@ describe('Main', () => {
 
     expect(scrollIntoView).toHaveBeenCalled();
     expect(root.querySelector('.message-row[data-message-id="12"] .message-bubble')?.classList.contains('pinned-highlight')).toBe(true);
+  });
+
+  it('opens another chat at its newest message right after a pinned-message jump', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    component.pinnedMessageId.set(12);
+    fixture.detectChanges();
+    (HTMLElement.prototype as any).scrollIntoView = vi.fn();
+    root.querySelector<HTMLButtonElement>('.pinned-banner')!.click();
+
+    const stream = root.querySelector('.message-stream') as HTMLElement;
+    Object.defineProperty(stream, 'scrollHeight', {configurable: true, get: () => 9999});
+    stream.scrollTop = 0;
+    openConversation(root, 'Alan Turing');
+
+    expect(stream.scrollTop).toBe(9999);
   });
 
   it('own menu shows Unpin when pinned and Pin otherwise; pin click calls API and applies response', () => {

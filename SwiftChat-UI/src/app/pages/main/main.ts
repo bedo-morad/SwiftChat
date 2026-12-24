@@ -17,6 +17,7 @@ import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './image-viewer/image-viewer';
 import {mergeMessages} from './merge-messages';
+import {StickToBottom} from './stick-to-bottom';
 import {imageDataUrl, imageTimeLabel, isSupportedImage} from '../../utils/image-attachment';
 import {
   formatRecordingTimer as formatRecordingTimerUtil,
@@ -43,7 +44,8 @@ const IMAGE_SEND_FAILED_MESSAGE = 'Could not send image. Try again.';
     PickerComponent,
     FormsModule,
     VoiceBubble,
-    ImageViewer
+    ImageViewer,
+    StickToBottom
   ],
   templateUrl: './main.html',
   styleUrls: ['./main.scss', './message-actions.scss'],
@@ -104,6 +106,7 @@ export class Main implements OnInit, OnDestroy {
   messageContent = ''
   socketClient: any = null;
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
+  @ViewChild(StickToBottom) private stickToBottom?: StickToBottom;
   @ViewChild('deleteCancelButton') deleteCancelButton?: ElementRef<HTMLButtonElement>;
   @ViewChild('editTextarea') editTextarea?: ElementRef<HTMLTextAreaElement>;
   private socketRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -205,6 +208,7 @@ export class Main implements OnInit, OnDestroy {
       // Do not show the previous chat's messages under the new contact while
       // loading. This also closes the image viewer, whose image is now gone.
       this.chatMessages.set([]);
+      this.suppressScrollUntil = 0;
     }
     this.selectedChat.set(selectedChat);
     this.pinnedMessageId.set(selectedChat.pinnedMessageId ?? null);
@@ -398,7 +402,7 @@ export class Main implements OnInit, OnDestroy {
     }
     const element = this.scrollableDiv?.nativeElement.querySelector<HTMLElement>(`[data-message-id="${pinned.id}"]`);
     if (element) {
-      element.scrollIntoView({behavior: 'smooth', block: 'center'});
+      this.stickToBottom?.scrollToElement(element);
     }
     this.suppressScrollUntil = Date.now() + 1500;
     this.highlightedMessageId.set(pinned.id);
@@ -1281,9 +1285,6 @@ export class Main implements OnInit, OnDestroy {
     if (Date.now() < this.suppressScrollUntil) {
       return;
     }
-    if (this.scrollableDiv){
-      const div = this.scrollableDiv.nativeElement;
-      div.scrollTop = div.scrollHeight;
-    }
+    this.stickToBottom?.scrollToBottom();
   }
 }
