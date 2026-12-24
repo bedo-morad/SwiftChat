@@ -494,6 +494,40 @@ describe('Main', () => {
     expect(component.chatMessages()).toBe(before);
   });
 
+  it('sends an image to the chat it was picked in when the chat is switched before the file loads', async () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.uploadMessage.mockClear();
+
+    (component as any).uploadMedia({files: [new File(['GIF89a'], 'photo.gif', {type: 'image/gif'})]});
+    openConversation(root, 'Alan Turing');
+    const before = component.chatMessages();
+    await vi.waitFor(() => expect(messageService.uploadMessage).toHaveBeenCalledTimes(1));
+
+    expect(messageService.uploadMessage).toHaveBeenCalledWith(expect.objectContaining({chatId: 'chat-1'}));
+    expect(component.selectedChat().id).toBe('chat-2');
+    expect(component.chatMessages()).toBe(before);
+  });
+
+  it('does not add an uploaded image to another chat opened before the response arrives', async () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.uploadMessage.mockClear();
+    const response = new Subject<any>();
+    messageService.uploadMessage.mockImplementationOnce(() => response);
+
+    (component as any).uploadMedia({files: [new File(['GIF89a'], 'photo.gif', {type: 'image/gif'})]});
+    await vi.waitFor(() => expect(messageService.uploadMessage).toHaveBeenCalledTimes(1));
+    openConversation(root, 'Alan Turing');
+    const before = component.chatMessages();
+    response.next({id: 78, type: 'IMAGE'});
+
+    expect(component.selectedChat().id).toBe('chat-2');
+    expect(component.chatMessages()).toBe(before);
+  });
+
   it('carries the server id on a locally recorded voice message', () => {
     const root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();

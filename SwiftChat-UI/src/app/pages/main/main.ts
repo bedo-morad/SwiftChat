@@ -601,6 +601,10 @@ export class Main implements OnInit, OnDestroy {
     if (file) {
       // Without this, picking the same file again would not fire a change event.
       (target as HTMLInputElement).value = '';
+      const chatId = this.selectedChat().id;
+      if (!chatId) {
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         if (reader.result) {
@@ -610,12 +614,15 @@ export class Main implements OnInit, OnDestroy {
             return;
           }
           this.messageService.uploadMessage({
-            'chatId': this.selectedChat().id as string,
+            chatId,
             body: {
               file: file
             }
           }).subscribe({
             next: (res) => {
+              if (this.selectedChat().id !== chatId) {
+                return;
+              }
               const message: MessageResponse = {
                 id: res?.id,
                 senderId: this.getSenderId(),
