@@ -5,12 +5,15 @@
     <svg viewBox="0 0 272.4 273.9">
       <defs>
         <clipPath id="s-shape"><path [attr.d]="sPath" /></clipPath>
-        <!-- To change the doodles, replace assets/doodles.png. It repeats in tiles of 137x249. -->
+        <!-- assets/doodles.svg is a seamless tile. The chat has its own copy,
+             SwiftChat-UI/src/app/pages/main/doodles.svg. Change both together. -->
         <mask id="doodles" maskUnits="userSpaceOnUse" x="0" y="0" width="273" height="274">
-          <image [attr.href]="doodlesUrl" x="0" y="0" width="137" height="249" />
-          <image [attr.href]="doodlesUrl" x="137" y="0" width="137" height="249" />
-          <image [attr.href]="doodlesUrl" x="0" y="249" width="137" height="249" />
-          <image [attr.href]="doodlesUrl" x="137" y="249" width="137" height="249" />
+          <g class="art-tiles">
+            <image [attr.href]="doodlesUrl" x="0" y="0" width="277" height="277" />
+            <image [attr.href]="doodlesUrl" x="277" y="0" width="277" height="277" />
+            <image [attr.href]="doodlesUrl" x="0" y="277" width="277" height="277" />
+            <image [attr.href]="doodlesUrl" x="277" y="277" width="277" height="277" />
+          </g>
         </mask>
         <filter id="blur" x="-10%" y="-10%" width="120%" height="120%">
           <feGaussianBlur stdDeviation="5" />
