@@ -1446,6 +1446,19 @@ describe('Main', () => {
       expect(newChat()).not.toBeNull();
     });
 
+    it('does not open a new chat whose response arrives after the contact list was closed', async () => {
+      const response = new Subject<any>();
+      chatService.createChat.mockImplementationOnce(() => response);
+      root.querySelector<HTMLButtonElement>('.new-chat-button')!.click();
+      await settle();
+      openConversation(root, 'Katherine Johnson');
+      await browserBack();
+      response.next({ response: 'created-chat' });
+      await settle();
+
+      expect(chatPanel()).toBeNull();
+    });
+
     it('keeps the open chat when the window crosses the phone width in both directions', async () => {
       await open('Ada Lovelace');
       const panel = chatPanel();

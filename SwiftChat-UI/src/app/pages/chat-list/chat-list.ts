@@ -96,10 +96,15 @@ export class ChatList {
   }
 
   protected selectContact(contact: UserResponse) {
+    const contacts = this.contacts();
     this.chatService.createChat({
       "recipientId": contact.id as string
     }).subscribe({
       next: (res) => {
+        if (!this.searchNewContact() || this.contacts() !== contacts) {
+          // The contact list was closed, and maybe opened again, before the response.
+          return;
+        }
         const chat : ChatResponse = {
           id: res.response,
           name: contact.firstName + ' ' + contact.lastName,
