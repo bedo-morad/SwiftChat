@@ -1184,18 +1184,117 @@ describe('Main', () => {
       expect(screens()).toEqual([]);
     });
 
-    it('returns to the list with the browser Back, and reopens the chat with Forward', async () => {
+    it('returns to the list with the browser Back, and does not reopen the chat with Forward', async () => {
       await open('Alan Turing');
       await browserBack();
 
       expect(chatPanel()).toBeNull();
       expect(document.activeElement).toBe(row('chat-2'));
 
+      const seen = vi.spyOn(messageService, 'setMessagesToSeen');
       history.forward();
       await settle();
 
-      expect(component.selectedChat().id).toBe('chat-2');
-      expect(screens()).toEqual(['chat:chat-2']);
+      expect(component.selectedChat().id).toBeUndefined();
+      expect(seen).not.toHaveBeenCalled();
+      expect(screens()).toEqual([]);
+    });
+
+    describe('after a reload', () => {
+      let stored: Map<string, string>;
+      // What the browser lists: the entries of this origin around the current one.
+      let entries: { key: string; index: number }[];
+      let current: number;
+
+      beforeEach(() => {
+        stored = new Map();
+        vi.stubGlobal('sessionStorage', {
+          getItem: (key: string) => stored.get(key) ?? null,
+          setItem: (key: string, value: string) => stored.set(key, value),
+          removeItem: (key: string) => stored.delete(key),
+        });
+        vi.stubGlobal('navigation', {
+          entries: () => entries,
+          get currentEntry() { return entries[current]; },
+        });
+        entries = [{ key: 'list', index: 0 }];
+        current = 0;
+      });
+
+      /** Starts the app again on an entry whose state the sign-in redirect dropped. */
+      async function reload(): Promise<void> {
+        fixture.destroy();
+        history.replaceState(null, '');
+        fixture = TestBed.createComponent(Main);
+        component = fixture.componentInstance;
+        root = fixture.nativeElement;
+        document.body.appendChild(root);
+        await settle();
+      }
+
+      async function openWithDialog(): Promise<void> {
+        await open('Ada Lovelace');
+        (component as any).openDeleteConfirm(TEXT_MESSAGE);
+        await settle();
+        entries = ['list', 'chat', 'dialog'].map((key, index) => ({ key, index }));
+        current = 2;
+      }
+
+      it.each([
+        ['a chat', 1],
+        ['a chat and a dialog', 2],
+      ])('goes back to the list entry left under %s, once', async (_, depth) => {
+        history.replaceState({ list: true }, '');
+        await openWithDialog();
+        if (depth === 1) {
+          await browserBack();
+          entries = entries.slice(0, 2);
+          current = 1;
+        }
+        const go = vi.spyOn(history, 'go');
+        const seen = vi.spyOn(messageService, 'setMessagesToSeen');
+        await reload();
+
+        expect(go).toHaveBeenCalledExactlyOnceWith(-depth);
+        expect(history.state.list).toBe(true);
+        expect(chatPanel()).toBeNull();
+        expect(seen).not.toHaveBeenCalled();
+
+        // A page load at the list entry must not go back further.
+        current = 0;
+        await reload();
+        expect(go).toHaveBeenCalledTimes(1);
+      });
+
+      it('goes nowhere when the list entry is not listed, as in another tab or after another site', async () => {
+        await openWithDialog();
+        entries = [{ key: 'other', index: 0 }];
+        current = 0;
+        const go = vi.spyOn(history, 'go');
+        await reload();
+
+        expect(go).not.toHaveBeenCalled();
+      });
+
+      it('forgets the list entry once the list is showing again', async () => {
+        await open('Ada Lovelace');
+        expect(stored.size).toBe(1);
+        await browserBack();
+        expect(stored.size).toBe(0);
+      });
+
+      it('never opens a chat from an old entry without the Navigation API', async () => {
+        history.replaceState({ list: true }, '');
+        await openWithDialog();
+        vi.stubGlobal('navigation', undefined);
+        const seen = vi.spyOn(messageService, 'setMessagesToSeen');
+        await reload();
+        await browserBack();
+
+        expect(chatPanel()).toBeNull();
+        expect(seen).not.toHaveBeenCalled();
+        expect(history.state.list).toBe(true);
+      });
     });
 
     it('does not pile up history entries when chats are opened and closed repeatedly', async () => {

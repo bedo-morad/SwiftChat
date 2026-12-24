@@ -142,7 +142,7 @@ export class Main implements OnInit, OnDestroy {
       }
     });
 
-    this.phone.connect(this.openScreens, screens => this.showScreens(screens));
+    this.phone.connect(this.openScreens, screens => this.closeOtherScreens(screens));
     // Narrowing the window hides the list next to an open chat. Don't leave focus in it.
     afterRenderEffect(() => {
       if (this.phone.isPhone() && untracked(this.selectedChat).id) {
@@ -243,8 +243,8 @@ export class Main implements OnInit, OnDestroy {
     afterNextRender(() => this.chatList().focusChat(chatId), {injector: this.injector});
   }
 
-  /** Follows the browser's Back and Forward on phones. */
-  private showScreens(screens: readonly string[]): void {
+  /** Follows the browser's Back on phones. Never opens a chat: that would mark it as seen. */
+  private closeOtherScreens(screens: readonly string[]): void {
     if (!screens.includes(DIALOG_SCREEN)) {
       this.cancelDelete();
       this.closeImageViewer();
@@ -252,14 +252,8 @@ export class Main implements OnInit, OnDestroy {
     if (!screens.includes(CONTACTS_SCREEN)) {
       this.chatList().searchNewContact.set(false);
     }
-    const chatId = screens.find(screen => screen.startsWith(CHAT_SCREEN))?.slice(CHAT_SCREEN.length);
-    if (chatId === this.selectedChat().id) {
-      return;
-    }
-    const chat = this.chats().find(candidate => candidate.id === chatId);
-    if (chat) {
-      this.chatSelected(chat);
-    } else {
+    const chatId = this.selectedChat().id;
+    if (chatId && !screens.includes(CHAT_SCREEN + chatId)) {
       this.closeChat();
     }
   }
