@@ -10,9 +10,8 @@ import {PickerComponent} from '@ctrl/ngx-emoji-mart';
 import {FormsModule} from '@angular/forms';
 import {EmojiData} from '@ctrl/ngx-emoji-mart/ngx-emoji';
 import {MessageRequest} from '../../services/models/message-request';
-import SockJS from 'sockjs-client';
-import {Stomp} from 'stompjs/lib/stomp.js';
-import {Notification} from './notification';
+import {ChatEvent, DeletedEvent, EditEvent, NewMessageEvent, PinEvent, UnpinEvent} from '../../chat/chat-event';
+import {ChatSocket} from '../../chat/chat-socket';
 import {PhoneNavigation} from './phone-navigation';
 import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
@@ -24,7 +23,6 @@ import {
   formatRecordingTimer as formatRecordingTimerUtil,
   selectRecorderMimeType
 } from '../../utils/voice-recorder';
-import {config} from '../../config';
 
 // Names of the phone screens that can cover the chat list, see openScreens.
 const CONTACTS_SCREEN = 'contacts';
@@ -32,7 +30,6 @@ const CHAT_SCREEN = 'chat:';
 const DIALOG_SCREEN = 'dialog';
 const TYPING_SEND_INTERVAL_MS = 2000;
 const TYPING_EXPIRY_MS = 3000;
-const SOCKET_RETRY_MS = 5000;
 const RECORDING_LIMIT_MS = 30 * 60 * 1000;
 const RECORDING_TICK_MS = 250;
 // Same as spring.servlet.multipart.max-file-size. Checked here because the server
@@ -55,7 +52,7 @@ const IMAGE_SEND_FAILED_MESSAGE = 'Could not send image. Try again.';
   ],
   templateUrl: './main.html',
   styleUrls: ['./main.scss', './message-actions.scss', './main-phone.scss'],
-  providers: [PhoneNavigation],
+  providers: [PhoneNavigation, ChatSocket],
 })
 export class Main implements OnInit, OnDestroy {
 
@@ -110,18 +107,16 @@ export class Main implements OnInit, OnDestroy {
   private recordedBlob: Blob | null = null;
   private capturedChatId: string | undefined;
   messageContent = ''
-  socketClient: any = null;
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
   @ViewChild(StickToBottom) private stickToBottom?: StickToBottom;
   @ViewChild('deleteCancelButton') deleteCancelButton?: ElementRef<HTMLButtonElement>;
   @ViewChild('editTextarea') editTextarea?: ElementRef<HTMLTextAreaElement>;
-  private socketRetryTimer: ReturnType<typeof setTimeout> | null = null;
-  private destroyed = false;
   // Kept so that a list requested before a deletion cannot bring the message back.
   private readonly deletedMessageIds = new Set<number>();
   private typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastTypingSentAt = 0;
   protected readonly phone = inject(PhoneNavigation);
+  private readonly socket = inject(ChatSocket);
   private readonly injector = inject(Injector);
   private readonly chatList = viewChild.required(ChatList);
   private readonly chatHeading = viewChild<ElementRef<HTMLElement>>('chatHeading');
@@ -179,21 +174,12 @@ export class Main implements OnInit, OnDestroy {
     this.revokeLocalAudioUrls();
     this.typingTimers.forEach(timer => clearTimeout(timer));
     this.typingTimers.clear();
-    this.destroyed = true;
-    if (this.socketRetryTimer) {
-      clearTimeout(this.socketRetryTimer);
-    }
-    const client = this.socketClient;
-    this.socketClient = null;
-    if (client?.connected) {
-      client.disconnect();
-    } else {
-      client?.ws.close();
-    }
   }
 
   ngOnInit(): void {
-    this.initWebSocket();
+    this.socket.events.subscribe(event => this.handleNotification(event));
+    this.socket.reconnected.subscribe(() => this.reloadAfterReconnect());
+    this.socket.connect();
     this.getAllChats();
   }
 
@@ -1029,15 +1015,16 @@ export class Main implements OnInit, OnDestroy {
 
   protected onMessageInput(value: string) {
     const chatId = this.selectedChat().id;
-    if (!chatId || !value.trim() || !this.socketClient?.connected) {
+    if (!chatId || !value.trim()) {
       return;
     }
     const now = Date.now();
     if (now - this.lastTypingSentAt < TYPING_SEND_INTERVAL_MS) {
       return;
     }
-    this.lastTypingSentAt = now;
-    this.socketClient.send('/app/typing', {}, JSON.stringify({chatId}));
+    if (this.socket.sendTyping(chatId)) {
+      this.lastTypingSentAt = now;
+    }
   }
 
   protected keyDown(keyboardEvent: KeyboardEvent) {
@@ -1114,53 +1101,6 @@ export class Main implements OnInit, OnDestroy {
     return this.selectedChat().senderId as string;
   }
 
-  private async initWebSocket(reconnecting = false): Promise<void> {
-    const userId = this.keycloakService.keycloak.tokenParsed?.sub;
-    if (!userId) {
-      return;
-    }
-    // The backend checks the token only on CONNECT, so an open connection outlives
-    // it, but every new connection needs a current one.
-    let token: string;
-    try {
-      token = await this.keycloakService.getValidToken();
-    } catch {
-      this.retryWebSocket();
-      return;
-    }
-    if (this.destroyed) {
-      return;
-    }
-    const client: any = Stomp.over(new SockJS(`${config.apiUrl}/ws`));
-    // stompjs logs every frame by default, including the token and message contents.
-    client.debug = null;
-    this.socketClient = client;
-    client.connect(
-      {'Authorization': `Bearer ${token}`},
-      () => {
-        client.subscribe(`/user/${userId}/chat`, (message: any) => {
-          this.handleNotification(JSON.parse(message.body));
-        });
-        if (reconnecting) {
-          this.reloadAfterReconnect();
-        }
-      },
-      () => {
-        // Called for an ERROR frame and again when the socket closes.
-        if (this.socketClient === client) {
-          this.socketClient = null;
-          this.retryWebSocket();
-        }
-      }
-    );
-  }
-
-  private retryWebSocket(): void {
-    if (!this.destroyed) {
-      this.socketRetryTimer = setTimeout(() => this.initWebSocket(true), SOCKET_RETRY_MS);
-    }
-  }
-
   /** Notifications sent while disconnected are lost, so fetch what they would have changed. */
   private reloadAfterReconnect(): void {
     this.getAllChats();
@@ -1170,7 +1110,7 @@ export class Main implements OnInit, OnDestroy {
     }
   }
 
-  private handleNotification(notification: Notification) {
+  private handleNotification(notification: ChatEvent) {
     if (!notification) return;
     if (notification.type === 'TYPING') {
       if (notification.chatId) this.markTyping(notification.chatId);
@@ -1240,7 +1180,7 @@ export class Main implements OnInit, OnDestroy {
     }
   }
 
-  private handleEditedNotification(notification: Notification): void {
+  private handleEditedNotification(notification: EditEvent): void {
     const messageId = notification.messageId;
     if (this.selectedChat()?.id === notification.chatId && messageId != null) {
       const index = this.chatMessages().findIndex(message => message.id === messageId);
@@ -1267,14 +1207,14 @@ export class Main implements OnInit, OnDestroy {
     }
   }
 
-  private handlePinNotification(notification: Notification): void {
+  private handlePinNotification(notification: PinEvent | UnpinEvent): void {
     const pinnedId = notification.type === 'PIN'
       ? (notification.pinnedMessageId ?? notification.messageId ?? null)
       : (notification.pinnedMessageId ?? null);
     this.applyPinnedMessageId(notification.chatId, pinnedId);
   }
 
-  private handleDeletedNotification(notification: Notification): void {
+  private handleDeletedNotification(notification: DeletedEvent): void {
     const messageId = notification.messageId;
     if (messageId != null) {
       this.deletedMessageIds.add(messageId);
@@ -1303,7 +1243,7 @@ export class Main implements OnInit, OnDestroy {
     }
   }
 
-  private previewTextFor(notification: Notification): string | undefined {
+  private previewTextFor(notification: NewMessageEvent): string | undefined {
     if (notification.type === 'IMAGE') {
       return 'Attachment';
     }
