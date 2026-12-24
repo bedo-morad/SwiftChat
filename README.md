@@ -73,7 +73,7 @@ flowchart LR
 
 ## Features
 
-- Keycloak sign-in and authenticated API access
+- Keycloak sign-in and registration on pages that match the app, and authenticated API access
 - One-to-one conversation creation and history
 - Real-time text and image notifications through the SockJS/STOMP subscription
 - Presence, unread counts, timestamps, and sent/seen indicators
@@ -89,7 +89,7 @@ flowchart LR
 | --- | --- |
 | Frontend | Angular 22, TypeScript 6, Bootstrap, SockJS/STOMP, Keycloak JS |
 | Backend | Java 17, Spring Boot 4.1, Spring MVC, Spring Security OAuth2 resource server, Spring Data JPA, Spring WebSocket, springdoc-openapi |
-| Data and infrastructure | PostgreSQL, Keycloak 26, Docker Compose, local filesystem media storage |
+| Data and infrastructure | PostgreSQL, Keycloak 26 with a Keycloakify login theme, Docker Compose, local filesystem media storage |
 
 ## Run Locally
 
@@ -97,7 +97,7 @@ flowchart LR
 
 - Java 17
 - Node.js with npm 11-compatible tooling
-- Docker with Docker Compose
+- Docker with Docker Compose, or Podman with Docker Compose
 
 1. Start PostgreSQL and Keycloak from the repository root:
 
@@ -105,10 +105,9 @@ flowchart LR
    docker compose up -d
    ```
 
-2. Open [Keycloak](http://localhost:9090) and sign in with `admin` / `admin` (development-only credentials; change them outside local development).
-3. Create a realm named `SwiftChat`.
-4. In that realm, create a public client named `SwiftChat`. Turn client authentication off, enable the standard flow, set the valid redirect URI to `http://localhost:4200/*`, and set the web origin to `http://localhost:4200`.
-5. Start the backend from `SwiftChat/`:
+   The first run builds the login pages and can take several minutes. Keycloak then creates the `SwiftChat` realm and client by itself. If you ran SwiftChat before the login pages were added, read [Existing Keycloak containers](#existing-keycloak-containers) first.
+
+2. Start the backend from `SwiftChat/`:
 
    ```bash
    ./mvnw spring-boot:run
@@ -120,22 +119,65 @@ flowchart LR
    .\mvnw.cmd spring-boot:run
    ```
 
-7. Start the frontend from `SwiftChat-UI/`:
+3. Start the frontend from `SwiftChat-UI/`:
 
    ```bash
    npm install
    npm start
    ```
 
-   8. Open [http://localhost:4200](http://localhost:4200).
+4. Open [http://localhost:4200](http://localhost:4200) and choose **Register** to create an account.
 
 Notes:
 
-PostgreSQL uses `username` / `password` and Keycloak uses `admin` / `admin` as local development credentials.
+PostgreSQL uses `username` / `password` and Keycloak's [admin console](http://localhost:9090) uses `admin` / `admin`. These are for local development only.
 
 The backend runs on `http://localhost:8080`; Keycloak runs on `http://localhost:9090`.
 
 Database schema changes are Flyway migrations in `SwiftChat/src/main/resources/db/migration/` (`V1__initial_schema.sql` is the baseline generated from the original Hibernate mappings). Never edit a merged migration — Flyway checksums are validated on startup; add a new `V{n}__<description>.sql` file instead. Hibernate runs with `ddl-auto: validate`, so entity/schema drift fails startup rather than being silently applied. Existing local development databases created by the old `ddl-auto: update` setup baseline automatically on first start (`baseline-on-migrate: true`); if in doubt, drop and recreate the local database.
+
+## Login pages
+
+The sign-in, registration and other Keycloak pages are a [Keycloakify](https://www.keycloakify.dev/) theme in `SwiftChat-Login/`. The Docker image builds it, so you only need Node.js 24 or newer to work on the theme itself.
+
+To preview changes without Keycloak:
+
+```bash
+cd SwiftChat-Login
+npm install
+npm start
+```
+
+Open [http://localhost:5173/?page=login.ftl](http://localhost:5173/?page=login.ftl) and change `page` to see another page, for example `register.ftl`, `login-update-password.ftl` or `error.ftl`. The data is made up by Keycloakify. All page names are in [Keycloak's base theme](https://github.com/keycloak/keycloak/tree/26.7.0/themes/src/main/resources/theme/base/login).
+
+| To change | Edit |
+| --- | --- |
+| Colors, spacing, any page's look | `src/login/main.css` |
+| Logo, title, alert and the big S around every page | `src/login/template/` |
+| The doodles inside the S | `src/login/assets/doodles.png` |
+| Wording | `src/login/i18n.ts` |
+| The HTML of one page | Add a component in `src/login/pages/` and list it in `src/login/KcPage.ts` |
+
+To see the changes in Keycloak, rebuild it. Accounts are kept:
+
+```bash
+docker compose up -d --build keycloak
+```
+
+### Realm settings
+
+`SwiftChat-Login/keycloak/SwiftChat-realm.json` sets up the realm and client. Keycloak reads it only when the realm does not exist yet. After editing the file, either make the same change in the admin console or start fresh. After 5 wrong passwords in a row an account is locked for a minute, and longer if it continues, up to 15 minutes. Two wrong passwords within a second also lock it for a minute. The login page does not say so, because that would reveal that the account exists.
+
+### Existing Keycloak containers
+
+Accounts are now stored in the `keycloak` volume. Before, they were stored inside the container, so the first `docker compose up -d` with this version replaces that container and **deletes its accounts**. They are not carried over.
+
+Chats belong to Keycloak account ids. Someone who registers again gets a new id, so their old chats stay with the old user. To clear everything, **including all chats**, and start fresh:
+
+```bash
+docker compose down -v
+docker compose up -d
+```
 
 ## API client
 
@@ -165,6 +207,7 @@ The typed Angular client under `SwiftChat-UI/src/app/services/` is manually main
 SwiftChat/
 |-- SwiftChat/        Spring Boot backend
 |-- SwiftChat-UI/     Angular frontend
+|-- SwiftChat-Login/  Keycloak login pages, realm and image
 |-- docs/screenshots/ Product screenshots
 |-- Media/            Brand assets
 `-- docker-compose.yml
@@ -175,5 +218,4 @@ SwiftChat/
 - One-to-one conversations
 - Local development deployment
 - Local filesystem media storage
-- Manually provisioned Keycloak realm and client
 - Unpaginated collections and message history

@@ -1,0 +1,76 @@
+@let auth = kcContext.auth;
+
+@if (isReady$ | async) {
+  <div class="art" aria-hidden="true">
+    <svg viewBox="0 0 272.4 273.9">
+      <defs>
+        <clipPath id="s-shape"><path [attr.d]="sPath" /></clipPath>
+        <!-- To change the doodles, replace assets/doodles.png. It repeats in tiles of 137x249. -->
+        <mask id="doodles" maskUnits="userSpaceOnUse" x="0" y="0" width="273" height="274">
+          <image [attr.href]="doodlesUrl" x="0" y="0" width="137" height="249" />
+          <image [attr.href]="doodlesUrl" x="137" y="0" width="137" height="249" />
+          <image [attr.href]="doodlesUrl" x="0" y="249" width="137" height="249" />
+          <image [attr.href]="doodlesUrl" x="137" y="249" width="137" height="249" />
+        </mask>
+        <filter id="blur" x="-10%" y="-10%" width="120%" height="120%">
+          <feGaussianBlur stdDeviation="5" />
+        </filter>
+      </defs>
+      <g clip-path="url(#s-shape)">
+        <rect class="art-fill" width="273" height="274" />
+        <rect class="art-doodles" width="273" height="274" mask="url(#doodles)" />
+        <path class="art-glow" filter="url(#blur)" [attr.d]="sPath" />
+        <path class="art-edge" [attr.d]="sPath" />
+      </g>
+    </svg>
+  </div>
+
+  <main class="page">
+    <img class="logo" alt="SwiftChat" [src]="logoUrl" />
+
+    <h1>
+      @if (titleOverride) {
+        {{ titleOverride }}
+      } @else {
+        <ng-container [ngTemplateOutlet]="slots().headerNode?.() ?? null" />
+      }
+    </h1>
+    <!-- Second step of a sign-in. Keycloakify shows this instead of the title; we show both. -->
+    @if (auth?.showUsername && !auth?.showResetCredentials) {
+      <p class="attempted-user">
+        {{ auth?.attemptedUsername }}
+        <a [href]="kcContext.url.loginRestartFlowUrl">{{ i18n.msgStr('restartLoginTooltip') }}</a>
+      </p>
+    }
+    @if (slots().displayRequiredFields) {
+      <p class="required-hint">* {{ i18n.msgStr('requiredFields') }}</p>
+    }
+
+    <div class="content" (input)="checkWhileTyping($event)">
+      @if (message(); as message) {
+        <div class="alert alert-{{ message.type }}">
+          <!-- Not Keycloakify's kcSanitize pipe: that one turns Angular's sanitizer off. -->
+          <span [innerHTML]="message.summary"></span>
+        </div>
+      }
+
+      <ng-container #pageOutlet />
+
+      @if (auth?.showTryAnotherWayLink) {
+        <form method="post" [action]="kcContext.url.loginAction">
+          <button class="link-button" type="submit" name="tryAnotherWay" value="on">
+            {{ i18n.msgStr('doTryAnotherWay') }}
+          </button>
+        </form>
+      }
+
+      <ng-container [ngTemplateOutlet]="slots().socialProvidersNode?.() ?? null" />
+
+      @if (slots().displayInfo) {
+        <div class="info">
+          <ng-container [ngTemplateOutlet]="slots().infoNode?.() ?? null" />
+        </div>
+      }
+    </div>
+  </main>
+}

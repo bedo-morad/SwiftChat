@@ -16,20 +16,26 @@ services:
     restart: unless-stopped
   keycloak:
     container_name: keycloak-sc
-    image: quay.io/keycloak/keycloak:26.7.0
+    build: ./SwiftChat-Login
     ports:
       - "9090:8080"
     environment:
-      KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    volumes:
+      # Only the database. The realm file next to it must keep coming from the image.
+      - keycloak:/opt/keycloak/data/h2
     networks:
       - SwiftChat
     command:
       - "start-dev"
+      - "--import-realm"
 networks:
   SwiftChat:
     driver: bridge
 
 volumes:
   postgres:
+    driver: local
+  keycloak:
     driver: local

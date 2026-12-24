@@ -1,0 +1,8 @@
+/node_modules
+/dist
+/dist_keycloak
+/.angular
+
+# Written by the Keycloakify Vite plugin on every start and build
+/src/kc.gen.ts
+/public/keycloakify-dev-resources
