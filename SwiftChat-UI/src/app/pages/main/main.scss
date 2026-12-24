@@ -80,7 +80,28 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
   // flexes and scrolls internally, and the composer always stays anchored.
   display: flex;
   flex-direction: column;
-  background: #0c0f0d;
+  position: relative;
+  isolation: isolate;
+  background: var(--swift-bg);
+}
+
+// The doodle wallpaper. doodles.svg is a seamless 840px tile. The login pages have their own copy in
+// SwiftChat-Login/src/login/assets/, so change both together.
+// Not inside .message-stream, so it stays still and is not redrawn while the messages scroll.
+// The header, pinned message and composer cover the rest of it.
+@media screen and (forced-colors: none) {
+  .chat-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--swift-border);
+    // The tile starts below the 72px header.
+    mask: url("./doodles.svg") 0 72px / 840px 840px repeat;
+    // Its own layer, or the browser may paint it again together with the messages.
+    will-change: transform;
+    pointer-events: none;
+  }
 }
 
 .chat-header {
@@ -145,7 +166,6 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
   overflow-y: auto;
   outline: none;
   padding: clamp(18px, 3vw, 38px);
-  background: #0a0a0a;
   scrollbar-color: var(--swift-border-strong) transparent;
 }
 
