@@ -38,6 +38,7 @@ Controls and message bubbles use 6-8px radii. Avatars, presence dots, and unread
 - Focus uses a visible two-pixel green ring. Over photos, a two-pixel canvas line on each side keeps the ring visible.
 - Image messages are buttons: hover or keyboard focus shows an expand badge in the top right corner.
 - The image viewer is a modal dialog over a dimmed app: a 64px surface bar, the image fitted with square corners and never enlarged past its natural size, and 44px previous/next buttons beside it.
+- The open conversation has a wallpaper of our own doodles behind the messages: Border color on Canvas, as a repeating 840px tile that stays still while the messages scroll. Text on top of it always sits in a bubble. Forced-colors mode and printing leave it out.
 - Inactive future controls remain styled but use native `hidden` attributes.
 
 ## Login Pages
@@ -45,7 +46,7 @@ Controls and message bubbles use 6-8px radii. Avatars, presence dots, and unread
 The Keycloak pages in `SwiftChat-Login/` use the same colors, radii, focus ring and motion rules, with these differences:
 
 - Type is Figtree, bundled with the theme. Page titles are 36px at 600 weight, or 30px on narrow screens.
-- A 384px column on the left holds the logo, title and form. The big S from the logo, filled with doodles, runs off the right side and is decoration only.
+- A 384px column on the left holds the logo, title and form. The big S from the logo, filled with the same doodles as the chat wallpaper, runs off the right side and is decoration only.
 - Fields and buttons are 48px high. Field borders are `#6A7A71` so they stand out from the canvas. Links and checkboxes have a 44px touch area.
 - Each page has one filled green button. Other buttons are outlined.
 - Below 900px the S becomes a 184px strip above the title.

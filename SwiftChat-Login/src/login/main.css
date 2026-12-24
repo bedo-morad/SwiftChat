@@ -119,6 +119,16 @@ h1 {
   fill: #2c7a52;
 }
 
+/* The tile is black on transparent, so only its alpha counts. */
+#doodles {
+  mask-type: alpha;
+}
+
+/* Picks the part of the tile that shows. The four tiles must keep covering the whole S. */
+.art-tiles {
+  transform: translate(-260px, -249.3px);
+}
+
 .art-glow,
 .art-edge {
   fill: none;
@@ -739,6 +749,13 @@ form:has(> #confirmOverride) {
   }
 }
 
+/* The S shrinks with the height of the window. Keep the doodles large enough to recognize. */
+@media (max-height: 599px) {
+  .art-tiles {
+    transform: scale(1.6) translate(-260px, -249.3px);
+  }
+}
+
 /* ---------- 5. Mobile ---------- */
 
 @media (max-width: 899px) {
@@ -779,12 +796,18 @@ form:has(> #confirmOverride) {
     width: 330px;
   }
 
-  .art image {
-    transform: scale(2.2);
+  .art-tiles {
+    transform: scale(2.5) translate(-151.4px, -68.9px);
   }
 
   .art-edge {
     stroke-width: 3.2;
+  }
+}
+
+@media print, (forced-colors: active) {
+  .art-doodles {
+    display: none;
   }
 }
 

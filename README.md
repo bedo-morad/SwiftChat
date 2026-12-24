@@ -157,7 +157,7 @@ Open [http://localhost:5173/?page=login.ftl](http://localhost:5173/?page=login.f
 | --- | --- |
 | Colors, spacing, any page's look | `src/login/main.css` |
 | Logo, title, alert and the big S around every page | `src/login/template/` |
-| The doodles inside the S | `src/login/assets/doodles.png` |
+| The doodles inside the S | `src/login/assets/doodles.svg`. The chat wallpaper is a copy of it, `SwiftChat-UI/src/app/pages/main/doodles.svg`, so change both |
 | Wording | `src/login/i18n.ts` |
 | The HTML of one page | Add a component in `src/login/pages/` and list it in `src/login/KcPage.ts` |
 

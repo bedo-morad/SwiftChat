@@ -16,7 +16,7 @@ import type { TemplateSlots } from '@keycloakify/angular/login/classes/template-
 import { LoginResourceInjectorService } from '@keycloakify/angular/login/services/login-resource-injector';
 import { LOGIN_I18N } from '@keycloakify/angular/login/tokens/i18n';
 import { KC_LOGIN_CONTEXT } from '@keycloakify/angular/login/tokens/kc-context';
-import doodlesUrl from '../assets/doodles.png';
+import doodlesUrl from '../assets/doodles.svg';
 import logoUrl from '../assets/logo.webp';
 import type { I18n } from '../i18n';
 import type { KcContext } from '../KcContext';
