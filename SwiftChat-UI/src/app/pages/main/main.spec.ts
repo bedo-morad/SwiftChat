@@ -40,6 +40,17 @@ describe('Main', () => {
   let component: Main;
   let fixture: ComponentFixture<Main>;
 
+  // jsdom has no matchMedia. Only the phone query is asked for.
+  let isPhone = false;
+  const phoneQuery = new class extends EventTarget {
+    get matches(): boolean { return isPhone; }
+  }();
+
+  beforeEach(() => {
+    isPhone = false;
+    window.matchMedia = () => phoneQuery as unknown as MediaQueryList;
+  });
+
   const chatService = {
     getChatsByRecipientId: vi.fn(() => of(CHATS.map(chat => ({ ...chat })))),
     createChat: vi.fn(() => of({ response: 'created-chat' })),
@@ -1094,6 +1105,271 @@ describe('Main', () => {
     expect(chatService.getChatsByRecipientId.mock.calls.length).toBeGreaterThan(callsBefore);
     expect(component.chats().map(chat => chat.id)).toEqual(['chat-1', 'chat-2']);
     expect(component.chats().find(chat => chat.id === 'chat-1')?.unreadCount).toBe(2);
+  });
+
+  describe('on phones', () => {
+    const TEXT_MESSAGE: any = {
+      id: 31, senderId: 'other-user', recipientId: 'current-user', type: 'TEXT',
+      content: 'Hello', state: 'SENT', createdAt: '2026-01-01T10:00:00',
+    };
+    let root: HTMLElement;
+    let startLength: number;
+
+    beforeEach(async () => {
+      stubViewerDom({ width: 390, height: 700 });
+      root = fixture.nativeElement;
+      document.body.appendChild(root);
+      await resize(true);
+      // Drops the forward entries of earlier tests, so that the length can be compared.
+      history.pushState(null, '');
+      startLength = history.length;
+    });
+
+    afterEach(async () => {
+      // Leaves no phone entry behind for the next test.
+      await resize(false);
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      root.remove();
+    });
+
+    async function settle(): Promise<void> {
+      for (let i = 0; i < 3; i++) {
+        fixture.detectChanges();
+        await fixture.whenStable();
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      fixture.detectChanges();
+    }
+
+    async function resize(phone: boolean): Promise<void> {
+      isPhone = phone;
+      phoneQuery.dispatchEvent(new Event('change'));
+      await settle();
+    }
+
+    async function open(name: string): Promise<void> {
+      openConversation(root, name);
+      await settle();
+    }
+
+    async function browserBack(): Promise<void> {
+      history.back();
+      await settle();
+    }
+
+    const screens = () => history.state?.swiftChatScreens ?? [];
+    const chatPanel = () => root.querySelector('.chat-panel');
+    const backButton = () => root.querySelector<HTMLButtonElement>('.back-button');
+    const row = (id: string) => root.querySelector<HTMLElement>(`[data-chat-id="${id}"]`);
+
+    it('opens a chat with a back button, focuses its name and adds one history entry', async () => {
+      await open('Ada Lovelace');
+
+      expect(chatPanel()).not.toBeNull();
+      expect(backButton()).not.toBeNull();
+      expect(document.activeElement).toBe(root.querySelector('.chat-header h2'));
+      expect(screens()).toEqual(['chat:chat-1']);
+      expect(history.length).toBe(startLength + 1);
+    });
+
+    it('returns to the list with the back button, focuses the row and takes the entry back', async () => {
+      await open('Alan Turing');
+      backButton()!.click();
+      await settle();
+
+      expect(chatPanel()).toBeNull();
+      expect(component.selectedChat().id).toBeUndefined();
+      expect(document.activeElement).toBe(row('chat-2'));
+      expect(screens()).toEqual([]);
+    });
+
+    it('returns to the list with the browser Back, and reopens the chat with Forward', async () => {
+      await open('Alan Turing');
+      await browserBack();
+
+      expect(chatPanel()).toBeNull();
+      expect(document.activeElement).toBe(row('chat-2'));
+
+      history.forward();
+      await settle();
+
+      expect(component.selectedChat().id).toBe('chat-2');
+      expect(screens()).toEqual(['chat:chat-2']);
+    });
+
+    it('does not pile up history entries when chats are opened and closed repeatedly', async () => {
+      for (const name of ['Ada Lovelace', 'Alan Turing', 'Ada Lovelace']) {
+        await open(name);
+        backButton()!.click();
+        await settle();
+        await open(name);
+        await browserBack();
+      }
+
+      expect(history.length).toBe(startLength + 1);
+      expect(screens()).toEqual([]);
+    });
+
+    it('opens the right chat when it is tapped before going back has finished', async () => {
+      await open('Ada Lovelace');
+      backButton()!.click();
+      fixture.detectChanges();
+      await open('Alan Turing');
+
+      expect(component.selectedChat().id).toBe('chat-2');
+      expect(screens()).toEqual(['chat:chat-2']);
+      expect(history.length).toBe(startLength + 1);
+    });
+
+    it('counts messages as unread and does not mark them seen while the list is showing', async () => {
+      await open('Ada Lovelace');
+      await browserBack();
+      const seen = vi.spyOn(messageService, 'setMessagesToSeen');
+
+      (component as any).handleNotification({
+        chatId: 'chat-1', type: 'MESSAGE', messageType: 'TEXT', content: 'New', senderId: 'other-user', messageId: 90,
+      });
+      await settle();
+
+      expect(seen).not.toHaveBeenCalled();
+      expect(component.chatMessages()).toEqual([]);
+      expect(normalize(row('chat-1')!.querySelector('.unread-count')?.textContent)).toBe('1');
+
+      await open('Ada Lovelace');
+      expect(seen).toHaveBeenCalledExactlyOnceWith({ chatId: 'chat-1' });
+      expect(component.chats()[0].unreadCount).toBe(0);
+    });
+
+    it('stops a recording, an edit and an open menu when leaving, and keeps the draft', async () => {
+      // The emoji picker reads it, and jsdom has none here.
+      vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
+      await open('Ada Lovelace');
+      const cancelRecording = vi.spyOn(component as any, 'cancelRecording');
+      component.messageContent = 'draft';
+      component.editingMessageId.set(31);
+      component.openMenuMessageId.set(31);
+      component.showEmojis.set(true);
+
+      await browserBack();
+
+      expect(cancelRecording).toHaveBeenCalled();
+      expect(component.editingMessageId()).toBeNull();
+      expect(component.openMenuMessageId()).toBeNull();
+      expect(component.showEmojis()).toBe(false);
+      expect(component.messageContent).toBe('draft');
+    });
+
+    it('updates the preview of a message whose response arrives after going back', async () => {
+      const response = new Subject<any>();
+      messageService.saveMessage.mockImplementationOnce(() => response);
+      await open('Ada Lovelace');
+      component.messageContent = 'On my way';
+      (component as any).sendMessage();
+      await browserBack();
+      response.next({ id: 77 });
+      await settle();
+
+      expect(row('chat-1')!.textContent).toContain('On my way');
+      expect(component.chatMessages()).toEqual([]);
+      expect(component.selectedChat()).toEqual({});
+      expect(component.messageContent).toBe('');
+    });
+
+    it('closes the image viewer, then the chat, with the browser Back', async () => {
+      await open('Ada Lovelace');
+      component.chatMessages.set([{ ...TEXT_MESSAGE, id: 41, type: 'IMAGE', media: btoa('image') }]);
+      await settle();
+      const image = root.querySelector<HTMLImageElement>('.message-image-button img')!;
+      Object.defineProperties(image, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 } });
+      image.dispatchEvent(new Event('load'));
+      root.querySelector<HTMLButtonElement>('.message-image-button')!.click();
+      await settle();
+      expect(root.querySelector('dialog.viewer')).not.toBeNull();
+
+      await browserBack();
+      expect(root.querySelector('dialog.viewer')).toBeNull();
+      expect(chatPanel()).not.toBeNull();
+
+      await browserBack();
+      expect(chatPanel()).toBeNull();
+    });
+
+    it('closes the delete dialog with the browser Back, or takes its entry back when cancelled', async () => {
+      await open('Ada Lovelace');
+      (component as any).openDeleteConfirm(TEXT_MESSAGE);
+      await settle();
+      await browserBack();
+      expect(component.deleteCandidate()).toBeNull();
+      expect(chatPanel()).not.toBeNull();
+
+      (component as any).openDeleteConfirm(TEXT_MESSAGE);
+      await settle();
+      (component as any).cancelDelete();
+      await settle();
+      expect(screens()).toEqual(['chat:chat-1']);
+    });
+
+    it('closes the contact list with the browser Back, and returns to the list from a new chat', async () => {
+      const newChat = () => root.querySelector<HTMLButtonElement>('.new-chat-button')!;
+      newChat().click();
+      await settle();
+      await browserBack();
+      expect(component.selectedChat().id).toBeUndefined();
+      expect(newChat()).not.toBeNull();
+
+      newChat().click();
+      await settle();
+      await open('Katherine Johnson');
+      expect(screens()).toEqual(['chat:created-chat']);
+      expect(history.length).toBe(startLength + 1);
+
+      await browserBack();
+      expect(chatPanel()).toBeNull();
+      expect(newChat()).not.toBeNull();
+    });
+
+    it('keeps the open chat when the window crosses the phone width in both directions', async () => {
+      await open('Ada Lovelace');
+      const panel = chatPanel();
+      component.messageContent = 'draft';
+
+      await resize(false);
+      expect(chatPanel()).toBe(panel);
+      expect(backButton()).toBeNull();
+      expect(screens()).toEqual([]);
+
+      row('chat-1')!.focus();
+      await resize(true);
+      expect(chatPanel()).toBe(panel);
+      expect(backButton()).not.toBeNull();
+      expect(document.activeElement).toBe(root.querySelector('.chat-header h2'));
+      expect(screens()).toEqual(['chat:chat-1']);
+      expect(component.messageContent).toBe('draft');
+      expect(history.length).toBe(startLength + 1);
+
+      await browserBack();
+      expect(chatPanel()).toBeNull();
+    });
+
+    it('adds no history entry and no back button in wider windows', async () => {
+      await resize(false);
+      await open('Ada Lovelace');
+
+      expect(backButton()).toBeNull();
+      expect(screens()).toEqual([]);
+      expect(history.length).toBe(startLength);
+    });
+
+    it('shows whole previews on phones and shortened ones in wider windows', async () => {
+      const lastMessage = 'A message longer than twenty characters';
+      component.chats.update(chats => [{ ...chats[0], lastMessage }, ...chats.slice(1)]);
+      await settle();
+      expect(row('chat-1')!.textContent).toContain(lastMessage);
+
+      await resize(false);
+      expect(row('chat-1')!.textContent).toContain('A message longer ...');
+    });
   });
 
   describe('image viewer', () => {

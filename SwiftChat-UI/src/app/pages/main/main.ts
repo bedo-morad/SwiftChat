@@ -1,4 +1,4 @@
-import {afterRenderEffect, Component, computed, ElementRef, OnDestroy, OnInit, signal, ViewChild} from '@angular/core';
+import {afterNextRender, afterRenderEffect, Component, computed, ElementRef, inject, Injector, OnDestroy, OnInit, signal, untracked, viewChild, ViewChild} from '@angular/core';
 import {ChatList} from '../chat-list/chat-list';
 import {ChatResponse} from '../../services/models/chat-response';
 import {ChatService} from '../../services/services/chat.service';
@@ -13,6 +13,7 @@ import {MessageRequest} from '../../services/models/message-request';
 import SockJS from 'sockjs-client';
 import {Stomp} from 'stompjs/lib/stomp.js';
 import {Notification} from './notification';
+import {PhoneNavigation} from './phone-navigation';
 import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './image-viewer/image-viewer';
@@ -22,6 +23,10 @@ import {
   selectRecorderMimeType
 } from '../../utils/voice-recorder';
 
+// Names of the phone screens that can cover the chat list, see openScreens.
+const CONTACTS_SCREEN = 'contacts';
+const CHAT_SCREEN = 'chat:';
+const DIALOG_SCREEN = 'dialog';
 const TYPING_SEND_INTERVAL_MS = 2000;
 const TYPING_EXPIRY_MS = 3000;
 const RECORDING_LIMIT_MS = 30 * 60 * 1000;
@@ -39,6 +44,7 @@ const RECORDING_TICK_MS = 250;
   ],
   templateUrl: './main.html',
   styleUrls: ['./main.scss', './message-actions.scss'],
+  providers: [PhoneNavigation],
 })
 export class Main implements OnInit, OnDestroy {
 
@@ -101,6 +107,15 @@ export class Main implements OnInit, OnDestroy {
   private notificationSubscription: any;
   private typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastTypingSentAt = 0;
+  protected readonly phone = inject(PhoneNavigation);
+  private readonly injector = inject(Injector);
+  private readonly chatList = viewChild.required(ChatList);
+  private readonly chatHeading = viewChild<ElementRef<HTMLElement>>('chatHeading');
+  private readonly openScreens = computed(() => [
+    ...(this.chatList().searchNewContact() ? [CONTACTS_SCREEN] : []),
+    ...(this.selectedChat().id ? [CHAT_SCREEN + this.selectedChat().id] : []),
+    ...(this.openImageId() != null || this.deleteCandidate() ? [DIALOG_SCREEN] : []),
+  ]);
 
   constructor(
     private chatService: ChatService,
@@ -124,6 +139,17 @@ export class Main implements OnInit, OnDestroy {
       if (key !== this.lastAutoScrollKey) {
         this.lastAutoScrollKey = key;
         this.scrollBottom();
+      }
+    });
+
+    this.phone.connect(this.openScreens, screens => this.showScreens(screens));
+    // Narrowing the window hides the list next to an open chat. Don't leave focus in it.
+    afterRenderEffect(() => {
+      if (this.phone.isPhone() && untracked(this.selectedChat).id) {
+        const focused = document.activeElement;
+        if (!focused || focused === document.body || focused.closest('.utility-rail, .list-panel')) {
+          untracked(this.chatHeading)?.nativeElement.focus();
+        }
       }
     });
   }
@@ -191,6 +217,51 @@ export class Main implements OnInit, OnDestroy {
     this.getAllChatMessages(selectedChat.id as string);
     this.setMessagesToSeen()
     this.selectedChat.update(chat => ({...chat, unreadCount: 0}));
+    if (this.phone.isPhone()) {
+      // Not the message box: that would open the keyboard over the conversation.
+      afterNextRender(() => this.chatHeading()?.nativeElement.focus(), {injector: this.injector});
+    }
+  }
+
+  /**
+   * Returns to the chat list on phones. Leaves the chat like switching to another one
+   * does. With no chat selected, its new messages count as unread and stay unseen.
+   */
+  protected closeChat(): void {
+    const chatId = this.selectedChat().id;
+    this.cancelEdit(true);
+    this.cancelRecording();
+    this.revokeLocalAudioUrls();
+    this.closeMessageMenu();
+    this.cancelDelete();
+    this.openImageId.set(null);
+    this.showEmojis.set(false);
+    this.pinnedMessageId.set(null);
+    this.highlightedMessageId.set(null);
+    this.chatMessages.set([]);
+    this.selectedChat.set({});
+    afterNextRender(() => this.chatList().focusChat(chatId), {injector: this.injector});
+  }
+
+  /** Follows the browser's Back and Forward on phones. */
+  private showScreens(screens: readonly string[]): void {
+    if (!screens.includes(DIALOG_SCREEN)) {
+      this.cancelDelete();
+      this.closeImageViewer();
+    }
+    if (!screens.includes(CONTACTS_SCREEN)) {
+      this.chatList().searchNewContact.set(false);
+    }
+    const chatId = screens.find(screen => screen.startsWith(CHAT_SCREEN))?.slice(CHAT_SCREEN.length);
+    if (chatId === this.selectedChat().id) {
+      return;
+    }
+    const chat = this.chats().find(candidate => candidate.id === chatId);
+    if (chat) {
+      this.chatSelected(chat);
+    } else {
+      this.closeChat();
+    }
   }
 
   protected toggleFavorite(): void {
@@ -924,10 +995,19 @@ export class Main implements OnInit, OnDestroy {
         messageType: "TEXT"
       }
       const sentContent = this.messageContent;
+      const chatId = messageRequest.chatId as string;
       this.messageService.saveMessage({
         body: messageRequest
       }).subscribe({
         next: (res) => {
+          this.updateChatPreview(chatId, sentContent, false);
+          if (this.selectedChat().id !== chatId) {
+            // The user went back to the list, or to another chat, before the response.
+            if (this.messageContent === sentContent) {
+              this.messageContent = '';
+            }
+            return;
+          }
           const message: MessageResponse = {
             id: res?.id,
             senderId: this.getSenderId(),
@@ -940,7 +1020,6 @@ export class Main implements OnInit, OnDestroy {
           this.selectedChat.update((chat) => {
             return {...chat, lastMessage: this.messageContent, lastMessageTime: new Date().toString()};
           });
-          this.updateChatPreview(this.selectedChat().id as string, this.messageContent, false);
           this.chatMessages.update((messages) => [...messages, message]);
           this.messageContent = '';
           this.showEmojis.set(false);

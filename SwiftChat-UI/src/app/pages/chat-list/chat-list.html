@@ -48,6 +48,7 @@
     @if (visibleChats().length && !searchNewContact()) {
       @for (chat of visibleChats(); track chat.id) {
         <button class="conversation-row" type="button" [class.selected]="chat.id === selectedChatId()"
+                [attr.data-chat-id]="chat.id"
                 [attr.aria-current]="chat.id === selectedChatId() ? 'true' : null" (click)="chatClicked(chat)">
           <span class="avatar"><img src="user.png" alt=""></span>
           <span class="row-copy">
