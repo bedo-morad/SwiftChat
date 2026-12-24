@@ -16,7 +16,7 @@ import {Notification} from './notification';
 import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './image-viewer/image-viewer';
-import {imageTimeLabel} from '../../utils/image-attachment';
+import {imageDataUrl, imageTimeLabel, isSupportedImage} from '../../utils/image-attachment';
 import {
   formatRecordingTimer as formatRecordingTimerUtil,
   selectRecorderMimeType
@@ -26,6 +26,12 @@ const TYPING_SEND_INTERVAL_MS = 2000;
 const TYPING_EXPIRY_MS = 3000;
 const RECORDING_LIMIT_MS = 30 * 60 * 1000;
 const RECORDING_TICK_MS = 250;
+// Same as spring.servlet.multipart.max-file-size. Checked here because the server
+// closes the connection on a larger file, so no status reaches the browser.
+const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
+const IMAGE_TOO_LARGE_MESSAGE = 'Images can be up to 50 MB';
+const UNSUPPORTED_IMAGE_MESSAGE = 'Only JPG, PNG, GIF and WebP images can be sent';
+const IMAGE_SEND_FAILED_MESSAGE = 'Could not send image. Try again.';
 
 @Component({
   selector: 'app-main',
@@ -592,20 +598,40 @@ export class Main implements OnInit, OnDestroy {
     return !!chatId && this.typingChats().has(chatId);
   }
 
+  protected readonly imageDataUrl = imageDataUrl;
+
   protected uploadMedia(target: EventTarget | null) {
     const file = this.extractFileFromTarget(target);
-    if (file !== null) {
+    if (file) {
+      // Without this, picking the same file again would not fire a change event.
+      (target as HTMLInputElement).value = '';
+      const chatId = this.selectedChat().id;
+      if (!chatId) {
+        return;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        this.toast.error(IMAGE_TOO_LARGE_MESSAGE);
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         if (reader.result) {
-          const mediaLines = reader.result.toString().split(',')[1];
+          const mediaLines = reader.result.toString().split(',')[1] ?? '';
+          if (!isSupportedImage(mediaLines)) {
+            this.toast.error(UNSUPPORTED_IMAGE_MESSAGE);
+            return;
+          }
           this.messageService.uploadMessage({
-            'chatId': this.selectedChat().id as string,
+            chatId,
             body: {
               file: file
             }
           }).subscribe({
             next: (res) => {
+              this.updateChatPreview(chatId, 'Attachment', false);
+              if (this.selectedChat().id !== chatId) {
+                return;
+              }
               const message: MessageResponse = {
                 id: res?.id,
                 senderId: this.getSenderId(),
@@ -617,10 +643,14 @@ export class Main implements OnInit, OnDestroy {
                 createdAt: new Date().toString()
               };
               this.chatMessages.update((messages) => [...messages, message]);
+            },
+            error: (error) => {
+              this.toast.error(error?.status === 400 ? UNSUPPORTED_IMAGE_MESSAGE : IMAGE_SEND_FAILED_MESSAGE);
             }
           })
         }
       }
+      reader.onerror = () => this.toast.error(IMAGE_SEND_FAILED_MESSAGE);
       reader.readAsDataURL(file);
     }
   }

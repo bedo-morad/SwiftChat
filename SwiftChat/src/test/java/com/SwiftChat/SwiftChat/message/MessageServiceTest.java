@@ -27,6 +27,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -104,9 +105,9 @@ class MessageServiceTest {
 
     @Test
     void uploadDefaultsToImageWhenMessageTypeNull() throws Exception {
-        byte[] pngBytes = {(byte) 0x89, 'P', 'N', 'G'};
+        byte[] pngBytes = "\u0089PNG\r\n\u001A\n".getBytes(StandardCharsets.ISO_8859_1);
         Path stored = writeTempMedia("image.png", pngBytes);
-        when(fileService.saveFile(any(), eq("sender-1"))).thenReturn(stored.toString());
+        when(fileService.saveFile(any(), eq("sender-1"), eq("png"))).thenReturn(stored.toString());
         MockMultipartFile file = new MockMultipartFile("file", "photo.png", "image/png", pngBytes);
 
         messageService.uploadMessageMedia("chat-1", file, null, senderAuth);
@@ -210,6 +211,55 @@ class MessageServiceTest {
                     .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
                             .isEqualTo(HttpStatus.BAD_REQUEST));
         }
+        verifyNoInteractions(fileService, notificationService);
+        verify(messageRepository, never()).save(any());
+    }
+
+    static Stream<Arguments> supportedImages() {
+        return Stream.of(
+                Arguments.of("\u00FF\u00D8\u00FF\u00E0", "jpg"),
+                Arguments.of("\u0089PNG\r\n\u001A\n", "png"),
+                Arguments.of("GIF87a", "gif"),
+                Arguments.of("GIF89a", "gif"),
+                Arguments.of("RIFF\u0001\u0002\u0003\u0004WEBPVP8 ", "webp")
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("supportedImages")
+    void uploadImageIsStoredWithTheExtensionOfItsContent(String content, String extension) {
+        MockMultipartFile file = new MockMultipartFile("file", "misnamed.mp4", "video/mp4",
+                content.getBytes(StandardCharsets.ISO_8859_1));
+
+        messageService.uploadMessageMedia("chat-1", file, MessageType.IMAGE, senderAuth);
+
+        verify(fileService).saveFile(file, "sender-1", extension);
+        verify(messageRepository).save(any());
+    }
+
+    static Stream<Arguments> unsupportedImages() {
+        return Stream.of(
+                Arguments.of("<svg xmlns=\"http://www.w3.org/2000/svg\"/>", MessageType.IMAGE),
+                Arguments.of("\u0000\u0000\u0000\u0020ftypisom", MessageType.IMAGE),
+                Arguments.of("\u0000\u0000\u0000\u0014ftypqt  ", MessageType.IMAGE),
+                Arguments.of("ID3\u0004", MessageType.IMAGE),
+                Arguments.of("RIFF\u0001\u0002\u0003\u0004WAVE", MessageType.IMAGE),
+                Arguments.of("\u0089PNG", MessageType.IMAGE),
+                Arguments.of("", MessageType.IMAGE),
+                Arguments.of("not an image", null)
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("unsupportedImages")
+    void uploadImageRejectsOtherContentDespiteImageNameAndType(String content, MessageType type) {
+        MockMultipartFile file = new MockMultipartFile("file", "photo.png", "image/png",
+                content.getBytes(StandardCharsets.ISO_8859_1));
+
+        assertThatThrownBy(() -> messageService.uploadMessageMedia("chat-1", file, type, senderAuth))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST));
         verifyNoInteractions(fileService, notificationService);
         verify(messageRepository, never()).save(any());
     }
@@ -488,10 +538,10 @@ class MessageServiceTest {
     @Test
     void uploadMessageMediaReturnsCreatedMessageWithId() {
         stubMapperWithId();
-        when(fileService.saveFile(any(), eq("sender-1"))).thenReturn("/tmp/image.jpg");
+        when(fileService.saveFile(any(), eq("sender-1"), eq("jpg"))).thenReturn("/tmp/image.jpg");
 
         MessageResponse response = messageService.uploadMessageMedia("chat-1",
-                new MockMultipartFile("file", "image.jpg", "image/jpeg", new byte[]{1}),
+                new MockMultipartFile("file", "image.jpg", "image/jpeg", new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF}),
                 MessageType.IMAGE, senderAuth);
 
         assertThat(response.getId()).isEqualTo(42L);

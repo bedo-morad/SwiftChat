@@ -22,6 +22,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -100,7 +101,7 @@ public class MessageService {
 
         final String filePath = type == MessageType.AUDIO
                 ? fileService.saveFile(file, senderId, "webm")
-                : fileService.saveFile(file, senderId);
+                : fileService.saveFile(file, senderId, requireImageExtension(file));
 
         Message message = new Message();
         message.setChat(chat);
@@ -296,6 +297,18 @@ public class MessageService {
         if (!webmContentType || !ebmlSignature) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audio uploads must be WebM audio");
         }
+    }
+
+    private String requireImageExtension(MultipartFile file) {
+        byte[] header;
+        try (InputStream content = file.getInputStream()) {
+            header = content.readNBytes(FileUtils.IMAGE_SIGNATURE_LENGTH);
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Could not read uploaded image");
+        }
+        return FileUtils.detectImageExtension(header)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Image uploads must be JPG, PNG, GIF or WebP"));
     }
 
     private MediaType resolveMediaContentType(Message message) {

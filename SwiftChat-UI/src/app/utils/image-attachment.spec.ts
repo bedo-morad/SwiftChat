@@ -1,4 +1,4 @@
-import { detectImageType, imageFileName, imageTimeLabel } from './image-attachment';
+import { detectImageType, imageDataUrl, imageFileName, imageTimeLabel, isSupportedImage } from './image-attachment';
 
 const encode = (header: string): string => btoa(header.padEnd(80, '\x00'));
 
@@ -25,6 +25,30 @@ describe('detectImageType', () => {
     expect(detectImageType('').extension).toBe('jpg');
     expect(detectImageType(encode('hello')).extension).toBe('jpg');
     expect(detectImageType('***').extension).toBe('jpg');
+  });
+});
+
+describe('isSupportedImage', () => {
+  it.each(['\xff\xd8\xff\xe0', '\x89PNG\r\n\x1a\n', 'GIF89a', 'RIFF\x01\x02\x03\x04WEBP'])('accepts %j', header => {
+    expect(isSupportedImage(encode(header))).toBe(true);
+  });
+
+  it.each([
+    '<svg xmlns="http://www.w3.org/2000/svg"/>', '\x00\x00\x00\x20ftypisom', '\x00\x00\x00\x14ftypqt  ', 'ID3',
+    '\x00\x00\x00\x20ftypheic', '\x00\x00\x00\x20ftypavif', 'BM', 'RIFF\x01\x02\x03\x04WAVE', 'hello',
+  ])('refuses %j', header => {
+    expect(isSupportedImage(encode(header))).toBe(false);
+  });
+
+  it('refuses an empty file', () => {
+    expect(isSupportedImage('')).toBe(false);
+  });
+});
+
+describe('imageDataUrl', () => {
+  it('uses the type of the content, and JPEG when it is unknown', () => {
+    expect(imageDataUrl(encode('GIF89a'))).toBe(`data:image/gif;base64,${encode('GIF89a')}`);
+    expect(imageDataUrl(encode('hello'))).toBe(`data:image/jpeg;base64,${encode('hello')}`);
   });
 });
 

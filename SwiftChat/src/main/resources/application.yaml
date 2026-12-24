@@ -25,6 +25,8 @@ spring:
   servlet:
     multipart:
       max-file-size: 50MB
+      # Slightly above max-file-size: it also counts the other parts of the request.
+      max-request-size: 51MB
 springdoc:
   default-produces-media-type: application/json
 application:

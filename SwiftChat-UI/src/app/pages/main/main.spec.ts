@@ -441,7 +441,7 @@ describe('Main', () => {
     fixture.detectChanges();
     openChatWithMessages(root);
 
-    const file = new File(['img'], 'photo.jpg', {type: 'image/jpeg'});
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'photo.jpg', {type: 'image/jpeg'});
     (component as any).uploadMedia({files: [file]});
     await new Promise(resolve => setTimeout(resolve, 30));
     fixture.detectChanges();
@@ -449,6 +449,131 @@ describe('Main', () => {
     expect(messageService.uploadMessage).toHaveBeenCalledWith(expect.objectContaining({chatId: 'chat-1'}));
     expect(component.chatMessages().at(-1)?.id).toBe(78);
     expect(component.chatMessages().at(-1)?.type).toBe('IMAGE');
+  });
+
+  it('offers only displayable image types in the file picker', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+
+    expect(root.querySelector<HTMLInputElement>('input[type="file"]')?.accept)
+      .toBe('image/jpeg, image/png, image/gif, image/webp');
+  });
+
+  it('refuses a file that is not a supported image without uploading it', async () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.uploadMessage.mockClear();
+    const before = component.chatMessages();
+    const target = {files: [new File(['<svg/>'], 'photo.png', {type: 'image/png'})], value: 'photo.png'};
+
+    (component as any).uploadMedia(target);
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+
+    expect(toast.error).toHaveBeenCalledWith('Only JPG, PNG, GIF and WebP images can be sent');
+    expect(messageService.uploadMessage).not.toHaveBeenCalled();
+    expect(component.chatMessages()).toBe(before);
+    expect(target.value).toBe('');
+  });
+
+  it.each([
+    [400, 'Only JPG, PNG, GIF and WebP images can be sent'],
+    [500, 'Could not send image. Try again.'],
+  ])('shows a message and adds nothing when the upload fails with %i', async (status, text) => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.uploadMessage.mockImplementationOnce(() => throwError(() => ({status})));
+    const before = component.chatMessages();
+
+    (component as any).uploadMedia({files: [new File(['GIF89a'], 'photo.gif', {type: 'image/gif'})]});
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+
+    expect(toast.error).toHaveBeenCalledWith(text);
+    expect(component.chatMessages()).toBe(before);
+  });
+
+  it.each([
+    [50 * 1024 * 1024, 1],
+    [50 * 1024 * 1024 + 1, 0],
+  ])('uploads an image of %i bytes %i time(s), limited to 50 MB', async (size, uploads) => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.uploadMessage.mockClear();
+    const file = new File(['GIF89a'], 'photo.gif', {type: 'image/gif'});
+    Object.defineProperty(file, 'size', {value: size});
+
+    (component as any).uploadMedia({files: [file]});
+    await vi.waitFor(() =>
+      expect(messageService.uploadMessage.mock.calls.length + toast.error.mock.calls.length).toBe(1));
+
+    expect(messageService.uploadMessage).toHaveBeenCalledTimes(uploads);
+    if (!uploads) {
+      expect(toast.error).toHaveBeenCalledWith('Images can be up to 50 MB');
+    }
+  });
+
+  it('sends an image to the chat it was picked in when the chat is switched before the file loads', async () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.uploadMessage.mockClear();
+
+    (component as any).uploadMedia({files: [new File(['GIF89a'], 'photo.gif', {type: 'image/gif'})]});
+    openConversation(root, 'Alan Turing');
+    const before = component.chatMessages();
+    await vi.waitFor(() => expect(messageService.uploadMessage).toHaveBeenCalledTimes(1));
+
+    expect(messageService.uploadMessage).toHaveBeenCalledWith(expect.objectContaining({chatId: 'chat-1'}));
+    expect(component.selectedChat().id).toBe('chat-2');
+    expect(component.chatMessages()).toBe(before);
+  });
+
+  it('does not add an uploaded image to another chat opened before the response arrives', async () => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.uploadMessage.mockClear();
+    const response = new Subject<any>();
+    messageService.uploadMessage.mockImplementationOnce(() => response);
+
+    (component as any).uploadMedia({files: [new File(['GIF89a'], 'photo.gif', {type: 'image/gif'})]});
+    await vi.waitFor(() => expect(messageService.uploadMessage).toHaveBeenCalledTimes(1));
+    openConversation(root, 'Alan Turing');
+    const before = component.chatMessages();
+    response.next({id: 78, type: 'IMAGE'});
+
+    expect(component.selectedChat().id).toBe('chat-2');
+    expect(component.chatMessages()).toBe(before);
+  });
+
+  it.each([
+    ['its chat is still open', false],
+    ['another chat was opened', true],
+  ])('shows a sent image in the chat list when %s', async (_, switchChat) => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.uploadMessage.mockClear();
+    const response = new Subject<any>();
+    messageService.uploadMessage.mockImplementationOnce(() => response);
+    const chat = (id: string) => component.chats().find(candidate => candidate.id === id)!;
+    const {lastMessageTime, unreadCount} = chat('chat-1');
+
+    (component as any).uploadMedia({files: [new File(['GIF89a'], 'photo.gif', {type: 'image/gif'})]});
+    await vi.waitFor(() => expect(messageService.uploadMessage).toHaveBeenCalledTimes(1));
+    if (switchChat) {
+      openConversation(root, 'Alan Turing');
+    }
+    const other = chat('chat-2');
+    response.next({id: 78, type: 'IMAGE'});
+
+    expect(chat('chat-1').lastMessage).toBe('Attachment');
+    expect(chat('chat-1').lastMessageTime).not.toBe(lastMessageTime);
+    expect(chat('chat-1').unreadCount).toBe(unreadCount);
+    expect(chat('chat-2')).toBe(other);
   });
 
   it('carries the server id on a locally recorded voice message', () => {
