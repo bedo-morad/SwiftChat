@@ -73,14 +73,17 @@ export class TemplateComponent {
    * Keycloakify checks the registration and profile fields when you leave them, so the submit
    * button would still be disabled when you press Enter in the last one. This checks them on
    * every keystroke. Errors still wait until you leave the field.
+   *
+   * Fields that take several values (those with add and remove buttons) are left alone: Keycloakify
+   * recreates their inputs on every check, which would lose the focus and what you type.
    */
   checkWhileTyping(event: Event) {
     const field = event.target as HTMLElement;
-    if (
-      field.matches(
-        'kc-user-profile-form-fields :is(input, textarea):not([type=checkbox], [type=radio])',
-      )
-    ) {
+    const isTextField = field.matches(
+      'kc-user-profile-form-fields :is(input, textarea):not([type=checkbox], [type=radio])',
+    );
+    const isMultiValued = field.matches(':has(~ kc-add-remove-buttons-multi-valued-attribute)');
+    if (isTextField && !isMultiValued) {
       field.dispatchEvent(new Event('change', { bubbles: true }));
     }
   }
