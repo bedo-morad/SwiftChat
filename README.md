@@ -82,7 +82,7 @@ flowchart LR
 - Pin one message per chat with a banner under the chat header; any participant can pin or unpin, and tapping the banner jumps to the pinned message
 - Image attachments (JPG, PNG, GIF, WebP) and emoji interaction
 - Full-screen image viewer with previous/next navigation through the chat's images, actual-size zoom, and download
-- Responsive messaging workspace
+- Responsive messaging workspace that shows one screen at a time on phones: the chat list, then the conversation
 
 ## Technology Stack
 

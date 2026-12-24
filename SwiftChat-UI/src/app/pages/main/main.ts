@@ -1,4 +1,4 @@
-import {afterRenderEffect, Component, computed, ElementRef, OnDestroy, OnInit, signal, ViewChild} from '@angular/core';
+import {afterNextRender, afterRenderEffect, Component, computed, ElementRef, inject, Injector, OnDestroy, OnInit, signal, untracked, viewChild, ViewChild} from '@angular/core';
 import {ChatList} from '../chat-list/chat-list';
 import {ChatResponse} from '../../services/models/chat-response';
 import {ChatService} from '../../services/services/chat.service';
@@ -13,6 +13,7 @@ import {MessageRequest} from '../../services/models/message-request';
 import SockJS from 'sockjs-client';
 import {Stomp} from 'stompjs/lib/stomp.js';
 import {Notification} from './notification';
+import {PhoneNavigation} from './phone-navigation';
 import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './image-viewer/image-viewer';
@@ -24,6 +25,10 @@ import {
   selectRecorderMimeType
 } from '../../utils/voice-recorder';
 
+// Names of the phone screens that can cover the chat list, see openScreens.
+const CONTACTS_SCREEN = 'contacts';
+const CHAT_SCREEN = 'chat:';
+const DIALOG_SCREEN = 'dialog';
 const TYPING_SEND_INTERVAL_MS = 2000;
 const TYPING_EXPIRY_MS = 3000;
 const SOCKET_RETRY_MS = 5000;
@@ -48,7 +53,8 @@ const IMAGE_SEND_FAILED_MESSAGE = 'Could not send image. Try again.';
     StickToBottom
   ],
   templateUrl: './main.html',
-  styleUrls: ['./main.scss', './message-actions.scss'],
+  styleUrls: ['./main.scss', './message-actions.scss', './main-phone.scss'],
+  providers: [PhoneNavigation],
 })
 export class Main implements OnInit, OnDestroy {
 
@@ -115,6 +121,15 @@ export class Main implements OnInit, OnDestroy {
   private readonly deletedMessageIds = new Set<number>();
   private typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastTypingSentAt = 0;
+  protected readonly phone = inject(PhoneNavigation);
+  private readonly injector = inject(Injector);
+  private readonly chatList = viewChild.required(ChatList);
+  private readonly chatHeading = viewChild<ElementRef<HTMLElement>>('chatHeading');
+  private readonly openScreens = computed(() => [
+    ...(this.chatList().searchNewContact() ? [CONTACTS_SCREEN] : []),
+    ...(this.selectedChat().id ? [CHAT_SCREEN + this.selectedChat().id] : []),
+    ...(this.openImageId() != null || this.deleteCandidate() ? [DIALOG_SCREEN] : []),
+  ]);
 
   constructor(
     private chatService: ChatService,
@@ -138,6 +153,19 @@ export class Main implements OnInit, OnDestroy {
       if (key !== this.lastAutoScrollKey) {
         this.lastAutoScrollKey = key;
         this.scrollBottom();
+      }
+    });
+
+    this.phone.connect(this.openScreens, screens => this.closeOtherScreens(screens));
+    // Crossing the phone width hides the list next to an open chat, or removes the back
+    // button. Don't lose the focus with them.
+    afterRenderEffect(() => {
+      const isPhone = this.phone.isPhone();
+      if (untracked(this.selectedChat).id) {
+        const focused = document.activeElement;
+        if (!focused || focused === document.body || (isPhone && focused.closest('.utility-rail, .list-panel'))) {
+          untracked(this.chatHeading)?.nativeElement.focus();
+        }
       }
     });
   }
@@ -221,6 +249,46 @@ export class Main implements OnInit, OnDestroy {
     this.getAllChatMessages(selectedChat.id as string);
     this.setMessagesToSeen()
     this.selectedChat.update(chat => ({...chat, unreadCount: 0}));
+    if (this.phone.isPhone()) {
+      // Not the message box: that would open the keyboard over the conversation.
+      afterNextRender(() => this.chatHeading()?.nativeElement.focus(), {injector: this.injector});
+    }
+  }
+
+  /**
+   * Returns to the chat list on phones. Leaves the chat like switching to another one
+   * does. With no chat selected, its new messages count as unread and stay unseen.
+   */
+  protected closeChat(): void {
+    const chatId = this.selectedChat().id;
+    this.cancelEdit(true);
+    this.cancelRecording();
+    this.revokeLocalAudioUrls();
+    this.closeMessageMenu();
+    this.cancelDelete();
+    this.openImageId.set(null);
+    this.showEmojis.set(false);
+    this.pinnedMessageId.set(null);
+    this.highlightedMessageId.set(null);
+    this.chatMessages.set([]);
+    this.selectedChat.set({});
+    afterNextRender(() => this.chatList().focusChat(chatId), {injector: this.injector});
+  }
+
+  /** Follows the browser's Back on phones. Never opens a chat: that would mark it as seen. */
+  private closeOtherScreens(screens: readonly string[]): void {
+    if (!screens.includes(DIALOG_SCREEN)) {
+      this.cancelDelete();
+      this.closeImageViewer();
+    }
+    if (!screens.includes(CONTACTS_SCREEN) && this.chatList().searchNewContact()) {
+      this.chatList().searchNewContact.set(false);
+      afterNextRender(() => this.chatList().focusChat(undefined), {injector: this.injector});
+    }
+    const chatId = this.selectedChat().id;
+    if (chatId && !screens.includes(CHAT_SCREEN + chatId)) {
+      this.closeChat();
+    }
   }
 
   protected toggleFavorite(): void {
@@ -633,9 +701,11 @@ export class Main implements OnInit, OnDestroy {
     }
     const bubbleRect = bubble.getBoundingClientRect();
     const viewportRect = viewport.getBoundingClientRect();
+    // With one, two or three items. They are 44px high on phones.
+    const [pinOnly, withDelete, withEdit] = this.phone.isPhone() ? [58, 111, 164] : [52, 100, 148];
     const menuHeight = !this.isSelfMessage(message)
-      ? 52
-      : (message.type === 'TEXT' ? 148 : 100);
+      ? pinOnly
+      : (message.type === 'TEXT' ? withEdit : withDelete);
     const spaceBelow = viewportRect.bottom - bubbleRect.bottom;
     const spaceAbove = bubbleRect.top - viewportRect.top;
     return spaceBelow < menuHeight + 6 && spaceAbove > spaceBelow;
@@ -1001,10 +1071,19 @@ export class Main implements OnInit, OnDestroy {
         messageType: "TEXT"
       }
       const sentContent = this.messageContent;
+      const chatId = messageRequest.chatId as string;
       this.messageService.saveMessage({
         body: messageRequest
       }).subscribe({
         next: (res) => {
+          if (this.selectedChat().id !== chatId) {
+            // The user went back to the list, or to another chat, before the response.
+            this.updateChatPreview(chatId, sentContent, false);
+            if (this.messageContent === sentContent) {
+              this.messageContent = '';
+            }
+            return;
+          }
           const message: MessageResponse = {
             id: res?.id,
             senderId: this.getSenderId(),

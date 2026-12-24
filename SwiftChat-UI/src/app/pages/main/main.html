@@ -16,16 +16,22 @@
 
     <aside class="list-panel">
       <app-chat-list [chats]="chats()" [selectedChatId]="selectedChat().id"
-                     [typingChats]="typingChats()"
+                     [typingChats]="typingChats()" [fullPreviews]="phone.isPhone()"
                      (chatSelected)="chatSelected($event)"></app-chat-list>
     </aside>
 
     @if (selectedChat().id) {
       <section class="chat-panel" aria-label="Active conversation">
         <header class="chat-header">
+          @if (phone.isPhone()) {
+            <button class="icon-button back-button" type="button" aria-label="Back to conversations"
+                    title="Back" (click)="closeChat()">
+              <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+            </button>
+          }
           <span class="avatar"><img src="user.png" alt=""></span>
           <div class="participant-copy">
-            <h2>{{ selectedChat().name }}</h2>
+            <h2 #chatHeading tabindex="-1">{{ selectedChat().name }}</h2>
             @if (selectedChat().recipientOnline) {
               <span class="participant-status"><span class="presence-dot online"></span>Online</span>
             } @else {
@@ -221,7 +227,7 @@
               <i class="fa-regular fa-face-smile" aria-hidden="true"></i>
             </button>
             @if (showEmojis()) {
-              <emoji-mart class="emojis-panel" [set]="'apple'" title="Pick an emoji"
+              <emoji-mart class="emojis-panel" [set]="'apple'" [style]="phone.isPhone() ? {width: '100%'} : {}" title="Pick an emoji"
                           emoji="smile" (emojiClick)="onSelectEmoji($event)"></emoji-mart>
             }
             <input class="message-input" type="text" aria-label="Message"

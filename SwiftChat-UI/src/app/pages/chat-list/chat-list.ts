@@ -1,4 +1,4 @@
-import {Component, computed, input, InputSignal, output, signal} from '@angular/core';
+import {Component, computed, ElementRef, inject, input, InputSignal, output, signal} from '@angular/core';
 import {ChatResponse} from '../../services/models/chat-response';
 import {DatePipe} from '@angular/common';
 import {UserResponse} from '../../services/models/user-response';
@@ -20,6 +20,8 @@ export class ChatList {
   chats: InputSignal<ChatResponse[]> = input<ChatResponse[]>([]);
   selectedChatId = input<string>();
   typingChats = input<Set<string>>(new Set<string>());
+  /** Shows the whole last message, cut by the stylesheet only where the row ends. */
+  fullPreviews = input(false);
   searchNewContact = signal(false);
   contacts = signal<Array<UserResponse>>([]);
   activeFilter = signal<ChatFilter>('all');
@@ -47,6 +49,8 @@ export class ChatList {
     }
   });
   chatSelected = output<ChatResponse>();
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   constructor(
     private userService: UserService,
     private chatService: ChatService,
@@ -65,6 +69,14 @@ export class ChatList {
     })
   }
 
+  /** Focuses a chat's row, or the header button when there is no such row to focus. */
+  focusChat(chatId: string | undefined): void {
+    const rows = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('[data-chat-id]'));
+    const target = rows.find(row => row.dataset['chatId'] === chatId)
+      ?? this.host.nativeElement.querySelector<HTMLElement>('.list-header button');
+    target?.focus();
+  }
+
   protected chatClicked(chat: ChatResponse) {
     this.chatSelected.emit(chat);
   }
@@ -77,17 +89,22 @@ export class ChatList {
     if (!lastMessage) {
       return '';
     }
-    if (lastMessage.length <= 20) {
+    if (this.fullPreviews() || lastMessage.length <= 20) {
       return lastMessage;
     }
     return lastMessage.substring(0, 17) + '...';
   }
 
   protected selectContact(contact: UserResponse) {
+    const contacts = this.contacts();
     this.chatService.createChat({
       "recipientId": contact.id as string
     }).subscribe({
       next: (res) => {
+        if (!this.searchNewContact() || this.contacts() !== contacts) {
+          // The contact list was closed, and maybe opened again, before the response.
+          return;
+        }
         const chat : ChatResponse = {
           id: res.response,
           name: contact.firstName + ' ' + contact.lastName,
