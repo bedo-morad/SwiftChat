@@ -628,6 +628,7 @@ export class Main implements OnInit, OnDestroy {
             }
           }).subscribe({
             next: (res) => {
+              this.updateChatPreview(chatId, 'Attachment', false);
               if (this.selectedChat().id !== chatId) {
                 return;
               }

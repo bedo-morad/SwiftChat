@@ -549,6 +549,33 @@ describe('Main', () => {
     expect(component.chatMessages()).toBe(before);
   });
 
+  it.each([
+    ['its chat is still open', false],
+    ['another chat was opened', true],
+  ])('shows a sent image in the chat list when %s', async (_, switchChat) => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.uploadMessage.mockClear();
+    const response = new Subject<any>();
+    messageService.uploadMessage.mockImplementationOnce(() => response);
+    const chat = (id: string) => component.chats().find(candidate => candidate.id === id)!;
+    const {lastMessageTime, unreadCount} = chat('chat-1');
+
+    (component as any).uploadMedia({files: [new File(['GIF89a'], 'photo.gif', {type: 'image/gif'})]});
+    await vi.waitFor(() => expect(messageService.uploadMessage).toHaveBeenCalledTimes(1));
+    if (switchChat) {
+      openConversation(root, 'Alan Turing');
+    }
+    const other = chat('chat-2');
+    response.next({id: 78, type: 'IMAGE'});
+
+    expect(chat('chat-1').lastMessage).toBe('Attachment');
+    expect(chat('chat-1').lastMessageTime).not.toBe(lastMessageTime);
+    expect(chat('chat-1').unreadCount).toBe(unreadCount);
+    expect(chat('chat-2')).toBe(other);
+  });
+
   it('carries the server id on a locally recorded voice message', () => {
     const root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
