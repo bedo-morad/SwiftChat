@@ -24,13 +24,6 @@ public class FileService {
 
     public String saveFile(
             @NonNull MultipartFile sourceFile,
-            @NonNull String senderId
-    ) {
-        return saveFile(sourceFile, senderId, null);
-    }
-
-    public String saveFile(
-            @NonNull MultipartFile sourceFile,
             @NonNull String senderId,
             @Nullable String forcedExtension
     ) {
