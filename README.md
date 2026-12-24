@@ -195,7 +195,7 @@ The typed Angular client under `SwiftChat-UI/src/app/services/` is manually main
 | `PUT` | `/api/v1/chats/{chatId}/favorite` | Set or clear the authenticated user's favorite for a chat; JSON body `{ "favorite": true|false }` |
 | `GET` | `/api/v1/messages/chat/{chatId}` | Retrieve a chat's message history |
 | `POST` | `/api/v1/messages` | Persist a message |
-| `POST` | `/api/v1/messages/upload-media?chatId={chatId}` | Upload and persist an image message (JPG, PNG, GIF or WebP, otherwise `400`); `chatId` is a query parameter and `file` is a multipart form field |
+| `POST` | `/api/v1/messages/upload-media?chatId={chatId}` | Upload and persist an image message (JPG, PNG, GIF or WebP up to 50 MB; other types get `400`); `chatId` is a query parameter and `file` is a multipart form field |
 | `PATCH` | `/api/v1/messages` | Mark received chat messages as seen |
 | `PATCH` | `/api/v1/messages/{messageId}` | Edit a text message sent by the authenticated user; JSON body `{ "content": "..." }`, returns the updated message with `editedAt`, or a uniform `404` for a missing message or a non-sender |
 | `DELETE` | `/api/v1/messages/{messageId}` | Delete a message sent by the authenticated user for everyone; returns `204`, or a uniform `404` for a missing message or a non-sender |

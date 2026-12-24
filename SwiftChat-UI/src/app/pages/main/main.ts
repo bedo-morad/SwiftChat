@@ -26,6 +26,10 @@ const TYPING_SEND_INTERVAL_MS = 2000;
 const TYPING_EXPIRY_MS = 3000;
 const RECORDING_LIMIT_MS = 30 * 60 * 1000;
 const RECORDING_TICK_MS = 250;
+// Same as spring.servlet.multipart.max-file-size. Checked here because the server
+// closes the connection on a larger file, so no status reaches the browser.
+const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
+const IMAGE_TOO_LARGE_MESSAGE = 'Images can be up to 50 MB';
 const UNSUPPORTED_IMAGE_MESSAGE = 'Only JPG, PNG, GIF and WebP images can be sent';
 const IMAGE_SEND_FAILED_MESSAGE = 'Could not send image. Try again.';
 
@@ -603,6 +607,10 @@ export class Main implements OnInit, OnDestroy {
       (target as HTMLInputElement).value = '';
       const chatId = this.selectedChat().id;
       if (!chatId) {
+        return;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        this.toast.error(IMAGE_TOO_LARGE_MESSAGE);
         return;
       }
       const reader = new FileReader();

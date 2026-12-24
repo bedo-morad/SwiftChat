@@ -494,6 +494,27 @@ describe('Main', () => {
     expect(component.chatMessages()).toBe(before);
   });
 
+  it.each([
+    [50 * 1024 * 1024, 1],
+    [50 * 1024 * 1024 + 1, 0],
+  ])('uploads an image of %i bytes %i time(s), limited to 50 MB', async (size, uploads) => {
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    openChatWithMessages(root);
+    messageService.uploadMessage.mockClear();
+    const file = new File(['GIF89a'], 'photo.gif', {type: 'image/gif'});
+    Object.defineProperty(file, 'size', {value: size});
+
+    (component as any).uploadMedia({files: [file]});
+    await vi.waitFor(() =>
+      expect(messageService.uploadMessage.mock.calls.length + toast.error.mock.calls.length).toBe(1));
+
+    expect(messageService.uploadMessage).toHaveBeenCalledTimes(uploads);
+    if (!uploads) {
+      expect(toast.error).toHaveBeenCalledWith('Images can be up to 50 MB');
+    }
+  });
+
   it('sends an image to the chat it was picked in when the chat is switched before the file loads', async () => {
     const root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
