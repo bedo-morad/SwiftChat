@@ -144,7 +144,14 @@
 }
 
 @media (max-width: 620px) {
-  .list-header { padding-inline: 10px; }
+  // Keep every row inside the column: the implicit `auto` track would grow to its
+  // widest content, and the chat panel is drawn over whatever sticks out.
+  .conversation-list { grid-template-columns: minmax(0, 1fr); }
+  .list-header { flex-wrap: wrap; gap: 8px; padding-inline: 8px; }
+  .list-header h1 { font-size: 1rem; overflow-wrap: anywhere; }
+  .list-header .icon-button { margin-left: auto; }
+  .future-controls { padding-inline: 10px; }
+  .filter-row { flex-wrap: wrap; }
   .conversation-row { gap: 6px; padding-inline: 6px; }
   .row-meta { gap: 3px; font-size: 0.6rem; }
   .unread-count { min-width: 18px; height: 18px; padding-inline: 4px; font-size: 0.62rem; }
