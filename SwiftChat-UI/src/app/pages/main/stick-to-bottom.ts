@@ -19,11 +19,13 @@ export class StickToBottom {
   private readonly container = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private sticking = true;
   private lastScrollTop = 0;
+  private lastEnd = 0;
 
   constructor() {
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
       const observer = new ResizeObserver(() => {
+        this.onScroll(); // A scroll just before the resize has not sent its event yet.
         if (this.sticking) {
           this.scrollToBottom();
         }
@@ -38,16 +40,38 @@ export class StickToBottom {
     this.sticking = true;
     this.container.scrollTop = this.container.scrollHeight;
     this.lastScrollTop = this.container.scrollTop;
+    this.lastEnd = this.end();
   }
 
-  /** Stops following the end until the user or scrollToBottom() returns there. */
-  release(): void {
-    this.sticking = false;
+  /** Scrolls smoothly to an element. Stops following the end if that moves the view. */
+  scrollToElement(element: HTMLElement): void {
+    const view = this.container.getBoundingClientRect();
+    const target = element.getBoundingClientRect();
+    const {scrollTop} = this.container;
+    const centered = scrollTop + target.top + target.height / 2 - (view.top + view.height / 2);
+    const destination = Math.max(0, Math.min(centered, this.end()));
+    if (Math.abs(destination - scrollTop) > BOTTOM_TOLERANCE_PX) {
+      this.sticking = false;
+      this.lastScrollTop = scrollTop;
+    }
+    element.scrollIntoView({behavior: 'smooth', block: 'center'});
+  }
+
+  private end(): number {
+    return this.container.scrollHeight - this.container.clientHeight;
   }
 
   protected onScroll(): void {
-    const {scrollTop, scrollHeight, clientHeight} = this.container;
-    if (scrollHeight - clientHeight - scrollTop <= BOTTOM_TOLERANCE_PX) {
+    const {scrollTop} = this.container;
+    const end = this.end();
+    if (scrollTop === this.lastScrollTop) {
+      this.lastEnd = end;
+      return;
+    }
+    // The end may have moved after the user reached it. Being past the old end does not
+    // count: when an image loads above, the browser moves scrollTop to hold the view still.
+    const reachedOldEnd = Math.abs(scrollTop - this.lastEnd) <= BOTTOM_TOLERANCE_PX;
+    if (reachedOldEnd || end - scrollTop <= BOTTOM_TOLERANCE_PX) {
       this.sticking = true;
     } else if (scrollTop < this.lastScrollTop) {
       // Being away from the end is not enough: the content may have grown since
@@ -55,5 +79,6 @@ export class StickToBottom {
       this.sticking = false;
     }
     this.lastScrollTop = scrollTop;
+    this.lastEnd = end;
   }
 }

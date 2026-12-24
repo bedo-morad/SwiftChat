@@ -355,8 +355,7 @@ export class Main implements OnInit, OnDestroy {
     }
     const element = this.scrollableDiv?.nativeElement.querySelector<HTMLElement>(`[data-message-id="${pinned.id}"]`);
     if (element) {
-      this.stickToBottom?.release();
-      element.scrollIntoView({behavior: 'smooth', block: 'center'});
+      this.stickToBottom?.scrollToElement(element);
     }
     this.suppressScrollUntil = Date.now() + 1500;
     this.highlightedMessageId.set(pinned.id);

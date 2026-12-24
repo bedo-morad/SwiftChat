@@ -98,13 +98,68 @@ describe('StickToBottom', () => {
     expect(distanceFromBottom()).toBe(0);
   });
 
-  it('does not follow after release(), until scrollToBottom()', () => {
-    stick.release();
-    imageLoads();
-    expect(stream.scrollTop).toBe(500);
-
-    stick.scrollToBottom();
-    imageLoads();
+  it('follows when the end moves after the user returns to it, before the scroll event', () => {
+    userScrollsTo(100);
+    stream.scrollTop = 500;
+    contentHeight += 300;
+    scrolled();
+    notifyResize();
     expect(distanceFromBottom()).toBe(0);
+  });
+
+  it('follows when the resize is reported before the scroll event', () => {
+    userScrollsTo(100);
+    stream.scrollTop = 500;
+    viewHeight -= 60;
+    notifyResize();
+    scrolled();
+    expect(distanceFromBottom()).toBe(0);
+  });
+
+  it('leaves the position alone when the scroll up has not sent its event yet', () => {
+    stream.scrollTop = 200;
+    imageLoads();
+    expect(stream.scrollTop).toBe(200);
+  });
+
+  it('leaves the user where they are when an image above moves scrollTop past the old end', () => {
+    userScrollsTo(200);
+    contentHeight += 900;
+    stream.scrollTop = 1100; // Scroll anchoring: same distance from the bottom.
+    notifyResize();
+    scrolled();
+    expect(stream.scrollTop).toBe(1100);
+  });
+
+  describe('scrollToElement()', () => {
+    /** An element 100px high, at `top` within the content. */
+    function elementAt(top: number): HTMLElement {
+      const element = document.createElement('div');
+      element.scrollIntoView = vi.fn();
+      element.getBoundingClientRect = () => new DOMRect(0, top - stream.scrollTop, 100, 100);
+      return element;
+    }
+
+    beforeEach(() => {
+      stream.getBoundingClientRect = () => new DOMRect(0, 0, 100, viewHeight);
+    });
+
+    it('stops following the end when it moves the view', () => {
+      const element = elementAt(100);
+      stick.scrollToElement(element);
+      expect(element.scrollIntoView).toHaveBeenCalled();
+      imageLoads();
+      expect(stream.scrollTop).toBe(500);
+
+      stick.scrollToBottom();
+      imageLoads();
+      expect(distanceFromBottom()).toBe(0);
+    });
+
+    it('keeps following the end when the element cannot move the view', () => {
+      stick.scrollToElement(elementAt(900));
+      imageLoads();
+      expect(distanceFromBottom()).toBe(0);
+    });
   });
 });
