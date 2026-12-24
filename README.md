@@ -66,6 +66,7 @@ flowchart LR
 - A request filter synchronizes authenticated user profiles from JWT claims into PostgreSQL.
 - One-to-one chat creation reuses an existing conversation for either ordering of the same participant pair.
 - Real-time messaging uses the Angular SockJS/STOMP client subscription and Spring user-destination notifications for real time updates.
+- The Angular client refreshes its access token shortly before it expires, and reopens a dropped STOMP connection with a current one. When the Keycloak session is gone, the user is sent to log in again.
 - Chat responses derive unread counts from messages addressed to the current user with `SENT` state; messages transition to `SEEN` through the API.
 - Favorites are stored per user in a `chat_favorite` join row with a unique `(user_id, chat_id)` constraint, and `ChatResponse.favoritedAt` is derived for the calling user.
 - Multipart image uploads must be JPG, PNG, GIF or WebP, checked by file signature, and are stored under per-user directories on the local filesystem.
