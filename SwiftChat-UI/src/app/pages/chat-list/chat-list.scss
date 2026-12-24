@@ -143,13 +143,6 @@
   }
 }
 
-@media (max-width: 620px) {
-  .list-header { padding-inline: 10px; }
-  .conversation-row { gap: 6px; padding-inline: 6px; }
-  .row-meta { gap: 3px; font-size: 0.6rem; }
-  .unread-count { min-width: 18px; height: 18px; padding-inline: 4px; font-size: 0.62rem; }
-}
-
 .row-copy,
 .row-meta {
   min-width: 0;
@@ -233,5 +226,74 @@
 
   strong {
     color: var(--swift-text);
+  }
+}
+
+// Phones show the list on its own screen. Last, so that it overrides the rules above.
+@media (max-width: 620px) {
+  .conversation-list { grid-template-columns: minmax(0, 1fr); }
+
+  .list-header {
+    min-height: 0;
+    padding: 14px 16px 6px;
+    border-bottom: 0;
+
+    h1 {
+      margin: 0;
+      font-size: 1.6rem;
+    }
+
+    .icon-button {
+      border-color: var(--swift-border);
+      background: var(--swift-surface-raised);
+      color: var(--swift-text);
+    }
+  }
+
+  // The logo is right above the title.
+  .product-label { display: none; }
+
+  .future-controls { padding: 6px 16px 14px; }
+
+  .filter-chip {
+    position: relative;
+    min-height: 36px;
+    padding: 0 14px;
+    font-size: 0.9rem;
+
+    // 44px touch area
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -5px -4px;
+    }
+  }
+
+  .conversation-rows { padding-bottom: env(safe-area-inset-bottom); }
+
+  .conversation-row {
+    position: relative;
+    min-height: 76px;
+    gap: 14px;
+    border-bottom: 0;
+
+    // Line under the text only, so the avatars read as one column.
+    &::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0 72px;
+      height: 1px;
+      background: var(--swift-border);
+    }
+  }
+
+  .row-name { font-size: 1rem; }
+  .row-preview { font-size: 0.875rem; }
+
+  .row-meta {
+    // Times line up with the names.
+    align-self: stretch;
+    padding-top: 6px;
+    font-size: 0.78rem;
   }
 }

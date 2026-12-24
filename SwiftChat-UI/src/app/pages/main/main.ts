@@ -43,7 +43,7 @@ const RECORDING_TICK_MS = 250;
     ImageViewer
   ],
   templateUrl: './main.html',
-  styleUrls: ['./main.scss', './message-actions.scss'],
+  styleUrls: ['./main.scss', './message-actions.scss', './main-phone.scss'],
   providers: [PhoneNavigation],
 })
 export class Main implements OnInit, OnDestroy {

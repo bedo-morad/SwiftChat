@@ -6,7 +6,8 @@
   height: 100dvh;
   max-height: none;
   margin: 0;
-  padding: 0;
+  // Zero on screens without a notch or home indicator.
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   overflow: hidden;
   border: 0;
   background: transparent;
