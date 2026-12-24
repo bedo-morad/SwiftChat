@@ -16,6 +16,7 @@ import {Notification} from './notification';
 import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './image-viewer/image-viewer';
+import {StickToBottom} from './stick-to-bottom';
 import {imageTimeLabel} from '../../utils/image-attachment';
 import {
   formatRecordingTimer as formatRecordingTimerUtil,
@@ -35,7 +36,8 @@ const RECORDING_TICK_MS = 250;
     PickerComponent,
     FormsModule,
     VoiceBubble,
-    ImageViewer
+    ImageViewer,
+    StickToBottom
   ],
   templateUrl: './main.html',
   styleUrls: ['./main.scss', './message-actions.scss'],
@@ -96,6 +98,7 @@ export class Main implements OnInit, OnDestroy {
   messageContent = ''
   socketClient: any = null;
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
+  @ViewChild(StickToBottom) private stickToBottom?: StickToBottom;
   @ViewChild('deleteCancelButton') deleteCancelButton?: ElementRef<HTMLButtonElement>;
   @ViewChild('editTextarea') editTextarea?: ElementRef<HTMLTextAreaElement>;
   private notificationSubscription: any;
@@ -179,6 +182,7 @@ export class Main implements OnInit, OnDestroy {
       // Do not show the previous chat's messages under the new contact while
       // loading. This also closes the image viewer, whose image is now gone.
       this.chatMessages.set([]);
+      this.suppressScrollUntil = 0;
     }
     this.selectedChat.set(selectedChat);
     this.pinnedMessageId.set(selectedChat.pinnedMessageId ?? null);
@@ -351,6 +355,7 @@ export class Main implements OnInit, OnDestroy {
     }
     const element = this.scrollableDiv?.nativeElement.querySelector<HTMLElement>(`[data-message-id="${pinned.id}"]`);
     if (element) {
+      this.stickToBottom?.release();
       element.scrollIntoView({behavior: 'smooth', block: 'center'});
     }
     this.suppressScrollUntil = Date.now() + 1500;
@@ -1171,9 +1176,6 @@ export class Main implements OnInit, OnDestroy {
     if (Date.now() < this.suppressScrollUntil) {
       return;
     }
-    if (this.scrollableDiv){
-      const div = this.scrollableDiv.nativeElement;
-      div.scrollTop = div.scrollHeight;
-    }
+    this.stickToBottom?.scrollToBottom();
   }
 }
