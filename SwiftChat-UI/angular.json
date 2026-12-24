@@ -30,6 +30,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "figtree-latin*-wght-normal.woff2",
+                "input": "node_modules/@fontsource-variable/figtree/files",
+                "output": "fonts"
               }
             ],
             "styles": [
