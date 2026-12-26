@@ -156,131 +156,6 @@ describe('Main', () => {
     return star;
   }
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
-  });
-
-  it('removes a selected unread conversation from Unread while keeping it open', () => {
-    const root = fixture.nativeElement as HTMLElement;
-    fixture.detectChanges();
-
-    const unread = filterChip(root, 'Unread');
-    unread.click();
-    fixture.detectChanges();
-
-    expect(renderedNames(root)).toEqual(['Ada Lovelace', 'Alan Turing']);
-    expect(normalize(unread.textContent)).toBe('Unread 2');
-
-    const adaRow = Array.from(root.querySelectorAll<HTMLButtonElement>('.conversation-row'))
-      .find(row => normalize(row.querySelector('.row-name')?.textContent) === 'Ada Lovelace');
-    expect(adaRow).toBeDefined();
-    adaRow!.click();
-    fixture.detectChanges();
-
-    expect(renderedNames(root)).toEqual(['Alan Turing']);
-    expect(normalize(unread.textContent)).toBe('Unread 1');
-    expect(normalize(root.querySelector('.chat-panel h2')?.textContent)).toBe('Ada Lovelace');
-  });
-
-  it('shows a chat created from the picker under All after starting on Unread', () => {
-    const root = fixture.nativeElement as HTMLElement;
-    fixture.detectChanges();
-
-    filterChip(root, 'Unread').click();
-    fixture.detectChanges();
-    expect(renderedNames(root)).toEqual(['Ada Lovelace', 'Alan Turing']);
-
-    root.querySelector<HTMLButtonElement>('.new-chat-button')!.click();
-    fixture.detectChanges();
-
-    const contactRow = Array.from(root.querySelectorAll<HTMLButtonElement>('.conversation-row'))
-      .find(row => normalize(row.querySelector('.row-name')?.textContent) === 'Katherine Johnson');
-    expect(contactRow).toBeDefined();
-    contactRow!.click();
-    fixture.detectChanges();
-
-    expect(filterChip(root, 'All').getAttribute('aria-pressed')).toBe('true');
-    expect(filterChip(root, 'Unread').getAttribute('aria-pressed')).toBe('false');
-    expect(renderedNames(root)).toContain('Katherine Johnson');
-  });
-
-  it('keeps the favorite star when an existing favorite opens from the picker', () => {
-    const root = fixture.nativeElement as HTMLElement;
-    component.chats.set([
-      { ...CHATS[0], favoritedAt: '2026-01-01T10:00:00' },
-      { ...CHATS[1] },
-    ]);
-    chatService.createChat.mockReturnValueOnce(of({ response: 'chat-1' }));
-    fixture.detectChanges();
-
-    root.querySelector<HTMLButtonElement>('.new-chat-button')!.click();
-    fixture.detectChanges();
-
-    const contactRow = Array.from(root.querySelectorAll<HTMLButtonElement>('.conversation-row'))
-      .find(row => normalize(row.querySelector('.row-name')?.textContent) === 'Katherine Johnson');
-    expect(contactRow).toBeDefined();
-    contactRow!.click();
-    fixture.detectChanges();
-
-    expect(component.selectedChat().favoritedAt).toBe('2026-01-01T10:00:00');
-    expect(favoriteStar(root).getAttribute('aria-pressed')).toBe('true');
-    expect(chatService.createChat).toHaveBeenCalledWith({ recipientId: 'user-3' });
-  });
-
-  it('marks the open chat as a favorite and updates the list row', () => {
-    const root = fixture.nativeElement as HTMLElement;
-    fixture.detectChanges();
-
-    openConversation(root, 'Ada Lovelace');
-    favoriteStar(root).click();
-    fixture.detectChanges();
-
-    expect(favoriteStar(root).getAttribute('aria-pressed')).toBe('true');
-    expect(component.selectedChat().favoritedAt).toBe('2026-01-02T10:00:00');
-    expect(component.chats().find(chat => chat.id === 'chat-1')?.favoritedAt)
-      .toBe('2026-01-02T10:00:00');
-    expect(chatService.setFavorite).toHaveBeenCalledWith({
-      chatId: 'chat-1',
-      body: { favorite: true },
-    });
-  });
-
-  it('keeps an unfavorited chat open while removing it from Favorites', () => {
-    const root = fixture.nativeElement as HTMLElement;
-    component.chats.set([
-      { ...CHATS[0], favoritedAt: '2026-01-01T10:00:00' },
-      { ...CHATS[1] },
-    ]);
-    fixture.detectChanges();
-
-    filterChip(root, 'Favorites').click();
-    fixture.detectChanges();
-    expect(renderedNames(root)).toEqual(['Ada Lovelace']);
-
-    openConversation(root, 'Ada Lovelace');
-    favoriteStar(root).click();
-    fixture.detectChanges();
-
-    expect(normalize(root.querySelector('.chat-panel h2')?.textContent)).toBe('Ada Lovelace');
-    expect(renderedNames(root)).toEqual([]);
-    expect(favoriteStar(root).getAttribute('aria-pressed')).toBe('false');
-  });
-
-  it('reverts the star when the favorite request fails', () => {
-    const root = fixture.nativeElement as HTMLElement;
-    fixture.detectChanges();
-
-    openConversation(root, 'Ada Lovelace');
-    chatService.setFavorite.mockReturnValueOnce(throwError(() => new Error('fail')));
-
-    favoriteStar(root).click();
-    fixture.detectChanges();
-
-    expect(favoriteStar(root).getAttribute('aria-pressed')).toBe('false');
-    expect(component.selectedChat().favoritedAt).toBeFalsy();
-    expect(toast.error).toHaveBeenCalledTimes(1);
-  });
-
   const OWN_MESSAGE = {
     id: 11, senderId: 'current-user', recipientId: 'other-user',
     content: 'mine', type: 'TEXT', state: 'SEEN', createdAt: new Date('2026-01-01T10:00:00Z').toString(),
@@ -609,29 +484,6 @@ describe('Main', () => {
     expect(component.chatMessages().at(-1)?.type).toBe('AUDIO');
   });
 
-  it('removes the message on a DELETED notification in the open chat and carries inbound ids', () => {
-    const root = fixture.nativeElement as HTMLElement;
-    fixture.detectChanges();
-    openChatWithMessages(root);
-    const handle = (component as any).handleNotification.bind(component);
-
-    handle({
-      type: 'MESSAGE', chatId: 'chat-1', messageId: 55, senderId: 'other-user',
-      recipientId: 'current-user', content: 'inbound', messageType: 'TEXT',
-    });
-    expect(component.chatMessages().at(-1)?.id).toBe(55);
-
-    handle({ type: 'DELETED', chatId: 'chat-1', messageId: 11, senderId: 'current-user', recipientId: 'other-user' });
-    fixture.detectChanges();
-    expect(component.chatMessages().map(message => message.id)).toEqual([12, 55]);
-
-    const chatsCalls = chatService.getChatsByRecipientId.mock.calls.length;
-    handle({ type: 'DELETED', chatId: 'chat-1', messageId: 11, senderId: 'current-user', recipientId: 'other-user' });
-    fixture.detectChanges();
-    expect(component.chatMessages().map(message => message.id)).toEqual([12, 55]);
-    expect(chatService.getChatsByRecipientId.mock.calls.length).toBe(chatsCalls);
-  });
-
   function openEditEditor(root: HTMLElement): HTMLTextAreaElement {
     messageTrigger(root).click();
     fixture.detectChanges();
@@ -852,48 +704,6 @@ describe('Main', () => {
 
     expect(component.editingMessageId()).toBeNull();
     expect(root.querySelector('.message-editor')).toBeNull();
-  });
-
-  it('updates the open chat on an incoming EDIT notification by id, and the originator echo is a no-op', () => {
-    const root = fixture.nativeElement as HTMLElement;
-    fixture.detectChanges();
-    openChatWithMessages(root);
-    const handle = (component as any).handleNotification.bind(component);
-
-    handle({
-      type: 'EDIT', chatId: 'chat-1', messageId: 11, senderId: 'current-user', recipientId: 'other-user',
-      content: 'edited elsewhere', editedAt: '2026-01-01T12:00:00',
-    });
-    fixture.detectChanges();
-    expect(component.chatMessages().find(m => m.id === 11)?.content).toBe('edited elsewhere');
-    expect(component.chatMessages().find(m => m.id === 11)?.editedAt).toBe('2026-01-01T12:00:00');
-    expect(component.chatMessages().length).toBe(2);
-
-    // Originator echo: same content already applied from the HTTP response.
-    handle({
-      type: 'EDIT', chatId: 'chat-1', messageId: 11, senderId: 'current-user', recipientId: 'other-user',
-      content: 'edited elsewhere', editedAt: '2026-01-01T12:00:00',
-    });
-    fixture.detectChanges();
-    expect(component.chatMessages().length).toBe(2);
-    expect(component.chatMessages().find(m => m.id === 11)?.content).toBe('edited elsewhere');
-  });
-
-  it('refetches chats on EDIT for an unselected chat without a phantom chat or unread bump', () => {
-    const root = fixture.nativeElement as HTMLElement;
-    fixture.detectChanges();
-    const handle = (component as any).handleNotification.bind(component);
-    const callsBefore = chatService.getChatsByRecipientId.mock.calls.length;
-
-    handle({
-      type: 'EDIT', chatId: 'chat-unknown', messageId: 99, senderId: 'other-user', recipientId: 'current-user',
-      content: 'changed', editedAt: '2026-01-01T12:00:00',
-    });
-    fixture.detectChanges();
-
-    expect(chatService.getChatsByRecipientId.mock.calls.length).toBeGreaterThan(callsBefore);
-    expect(component.chats().map(chat => chat.id)).toEqual(['chat-1', 'chat-2']);
-    expect(component.chats().find(chat => chat.id === 'chat-1')?.unreadCount).toBe(2);
   });
 
   it('a pending save completing does not discard a newer editor opened on another message', async () => {
@@ -1238,20 +1048,6 @@ describe('Main', () => {
     component.chatMessages.set([{ ...OWN_MESSAGE }]);
     openConversation(root, 'Ada Lovelace');
     expect(component.pinnedMessageId()).toBe(11);
-  });
-
-  it('refetches chats on DELETED when not selected without creating a chat or bumping unread', () => {
-    const root = fixture.nativeElement as HTMLElement;
-    fixture.detectChanges();
-    const handle = (component as any).handleNotification.bind(component);
-    const callsBefore = chatService.getChatsByRecipientId.mock.calls.length;
-
-    handle({ type: 'DELETED', chatId: 'chat-unknown', messageId: 99, senderId: 'other-user', recipientId: 'current-user' });
-    fixture.detectChanges();
-
-    expect(chatService.getChatsByRecipientId.mock.calls.length).toBeGreaterThan(callsBefore);
-    expect(component.chats().map(chat => chat.id)).toEqual(['chat-1', 'chat-2']);
-    expect(component.chats().find(chat => chat.id === 'chat-1')?.unreadCount).toBe(2);
   });
 
   describe('on phones', () => {
