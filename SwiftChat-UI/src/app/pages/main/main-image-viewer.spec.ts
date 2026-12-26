@@ -88,6 +88,12 @@ describe('Main page: image viewer', () => {
     expect(page.findButton('Next image')).toBeDefined();
   });
 
+  it('still opens images after the same chat is selected again', async () => {
+    await page.openChat('Ada Lovelace');
+    await openImage(41);
+    expect(inViewer('.viewer-counter')).toBe('1 of 3');
+  });
+
   it('closes when the open image is deleted, and focuses the conversation', async () => {
     await openImage(42);
     await page.receive({ type: 'DELETED', chatId: 'chat-1', messageId: 42 });
@@ -133,6 +139,10 @@ describe('Main page: image viewer', () => {
     };
     // Rendering a message compares its sender with the user.
     const rendered = vi.spyOn(page.keycloak, 'userId', 'get');
+
+    await page.receiveText('news', 55);
+    expect(rendered).toHaveBeenCalled(); // Otherwise the rest proves nothing.
+    rendered.mockClear();
 
     await move('pointermove', 100, 0);
     expect(rendered).not.toHaveBeenCalled();

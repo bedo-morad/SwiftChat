@@ -1,6 +1,7 @@
 import { Observable, Subject, throwError } from 'rxjs';
 
 import { MessageResponse } from '../../services/models/message-response';
+import { END, scrollUp } from './layout.testing';
 import { closePage, MainPage, openPage, textOf } from './main.testing';
 
 vi.mock('sockjs-client', () => ({ default: vi.fn() }));
@@ -48,6 +49,13 @@ describe('Main page: composer', () => {
       expect(page.preview('Alan Turing')).toBe('Hi');
       expect(page.messageBox.value).toBe('');
       expect(page.findButton('Send message')).toBeUndefined();
+    });
+
+    it('scrolls to the sent message', async () => {
+      const stream = page.get('.message-stream');
+      scrollUp(stream);
+      await page.send('on my way');
+      expect(stream.scrollTop).toBe(END);
     });
 
     it('goes to the other person in a chat that they started', async () => {
@@ -126,6 +134,12 @@ describe('Main page: composer', () => {
     expect(page.find('emoji-mart')).toBeNull();
   });
 
+  it('tells the other person that the user is typing when an emoji is added', async () => {
+    await page.click('Choose an emoji');
+    await page.click(page.get('emoji-mart [aria-label$=", smile"]'));
+    expect(page.typingSignals).toEqual(['chat-1']);
+  });
+
   describe('image', () => {
     const GIF = () => new File(['GIF89a'], 'photo.gif', { type: 'image/gif' });
     const UNSUPPORTED = 'Only JPG, PNG, GIF and WebP images can be sent';
@@ -157,6 +171,20 @@ describe('Main page: composer', () => {
       const input = page.pickFile(GIF());
       await page.settle();
       expect(input.value).toBe('');
+    });
+
+    it('is not sent when the file window is closed without a choice', async () => {
+      const input = page.get<HTMLInputElement>('input[type="file"]');
+      Object.defineProperty(input, 'files', { value: [], configurable: true });
+      const failed = vi.fn((event: Event) => event.preventDefault());
+      window.addEventListener('error', failed);
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await page.settle(10);
+      window.removeEventListener('error', failed);
+
+      expect(failed).not.toHaveBeenCalled();
+      expect(page.messageApi.uploadMessage).not.toHaveBeenCalled();
+      expect(page.toast.error).not.toHaveBeenCalled();
     });
 
     it('is refused when it is not really an image', async () => {

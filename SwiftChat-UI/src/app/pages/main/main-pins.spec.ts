@@ -1,6 +1,7 @@
 import { Subject, throwError } from 'rxjs';
 
 import { PinMessageResponse } from '../../services/models/pin-message-response';
+import { END, scrollUp } from './layout.testing';
 import { closePage, MainPage, openPage, PageOptions, textOf } from './main.testing';
 import { ADA, ALAN, mine, theirImage, theirs, theirVoice } from './test-data.testing';
 
@@ -76,14 +77,34 @@ describe('Main page: pinned message', () => {
       expect(highlighted()).toBe(false);
     });
 
+    it('highlights for the whole moment after a second jump', async () => {
+      await open(12);
+      await page.click(banner()!);
+      await page.settle(1000);
+      await page.click(banner()!);
+      await page.settle(1499);
+      expect(page.find('.pinned-highlight')).not.toBeNull();
+      await page.settle(1);
+      expect(page.find('.pinned-highlight')).toBeNull();
+    });
+
+    it('stays in view when a new message arrives right after the jump', async () => {
+      await open(12);
+      const stream = page.get('.message-stream');
+      scrollUp(stream);
+      const { scrollTop } = stream;
+      await page.click(banner()!);
+      await page.receiveText('news', 55);
+      expect(stream.scrollTop).toBe(scrollTop);
+    });
+
     it('does not stop another chat from opening at its newest message right after a jump', async () => {
       await open(12);
       await page.click(banner()!);
       const stream = page.get('.message-stream');
-      Object.defineProperty(stream, 'scrollHeight', { get: () => 9999 });
-      stream.scrollTop = 0;
+      scrollUp(stream);
       await page.openChat('Alan Turing');
-      expect(stream.scrollTop).toBe(9999);
+      expect(stream.scrollTop).toBe(END);
     });
   });
 
