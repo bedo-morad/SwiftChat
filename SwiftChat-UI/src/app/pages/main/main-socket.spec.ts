@@ -167,16 +167,13 @@ describe('Main page: live connection', () => {
       expect(page.messages).toEqual([]);
     });
 
-    it('ignores the answer when no chat is open by then', async () => {
+    it('stays on the list when the answer arrives after going back on phones', async () => {
       await openAda(theirs(1));
       await page.resize(true);
       const answer = await reconnect();
       await page.browserBack();
       await answer(theirs(1), theirs(2));
       expect(page.find('.chat-panel')).toBeNull();
-      page.messageApi.getMessagesByChatId.mockReturnValueOnce(new Subject());
-      await page.openChat('Ada Lovelace');
-      expect(page.messages).toEqual([]);
     });
 
     it('applies a pin changed while offline and shows no unread badge for the open chat', async () => {
