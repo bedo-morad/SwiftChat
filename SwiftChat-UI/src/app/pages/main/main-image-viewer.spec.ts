@@ -140,7 +140,8 @@ describe('Main page: image viewer', () => {
     // Rendering a message compares its sender with the user.
     const rendered = vi.spyOn(page.keycloak, 'userId', 'get');
 
-    await page.receiveText('news', 55);
+    // Typing renders the page without adding a message, so this sees the messages render again.
+    await page.receive({ type: 'TYPING', chatId: 'chat-1' });
     expect(rendered).toHaveBeenCalled(); // Otherwise the rest proves nothing.
     rendered.mockClear();
 
