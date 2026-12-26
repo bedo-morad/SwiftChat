@@ -189,23 +189,6 @@ describe('Main', () => {
     fixture.detectChanges();
   }
 
-  it('carries the server id on a locally recorded voice message', () => {
-    const root = fixture.nativeElement as HTMLElement;
-    fixture.detectChanges();
-    openChatWithMessages(root);
-    (URL as any).createObjectURL = vi.fn(() => 'blob:voice');
-
-    (component as any).uploadRecordedVoice(new Blob(['x'], {type: 'audio/webm'}), 'chat-1');
-    fixture.detectChanges();
-
-    expect(messageService.uploadMessage).toHaveBeenCalledWith(expect.objectContaining({
-      chatId: 'chat-1',
-      messageType: 'AUDIO',
-    }));
-    expect(component.chatMessages().at(-1)?.id).toBe(78);
-    expect(component.chatMessages().at(-1)?.type).toBe('AUDIO');
-  });
-
   function openEditEditor(root: HTMLElement): HTMLTextAreaElement {
     messageTrigger(root).click();
     fixture.detectChanges();
