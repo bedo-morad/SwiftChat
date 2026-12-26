@@ -1,7 +1,8 @@
-import { Subject, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { MessageResponse } from '../../services/models/message-response';
-import { closePage, MainPage, openPage, place, textOf } from './main.testing';
+import { place, scrollUp } from './layout.testing';
+import { closePage, MainPage, openPage, textOf } from './main.testing';
 import { mine, myImage, myVoice, theirs } from './test-data.testing';
 
 vi.mock('sockjs-client', () => ({ default: vi.fn() }));
@@ -88,12 +89,12 @@ describe('Main page: message actions', () => {
     it('does not move the conversation', async () => {
       await openWith(mine(11, 'mine'));
       const stream = page.get('.message-stream');
-      Object.defineProperty(stream, 'scrollHeight', { get: () => 9999 });
-      stream.scrollTop = 123;
+      scrollUp(stream);
+      const { scrollTop } = stream;
       await page.toggleMenu('mine');
-      expect(stream.scrollTop).toBe(123);
+      expect(stream.scrollTop).toBe(scrollTop);
       await page.toggleMenu('mine');
-      expect(stream.scrollTop).toBe(123);
+      expect(stream.scrollTop).toBe(scrollTop);
     });
   });
 
@@ -157,7 +158,14 @@ describe('Main page: message actions', () => {
       expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Could not delete message. Try again.');
     });
 
-    it('does not put the message back into another chat', async () => {
+    it('keeps the message after a failed delete when the messages are loaded again', async () => {
+      page.messageApi.deleteMessage.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      await page.deleteMessage('mine');
+      await page.reconnect();
+      expect(page.messages).toEqual(['mine', 'theirs']);
+    });
+
+    it('says so when it fails after opening another chat, without adding the message there', async () => {
       const answer = new Subject<void>();
       page.messageApi.deleteMessage.mockReturnValueOnce(answer);
       await page.deleteMessage('mine');
@@ -165,6 +173,7 @@ describe('Main page: message actions', () => {
       answer.error({ status: 500 });
       await page.settle();
       expect(page.messages).toEqual([]);
+      expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Could not delete message. Try again.');
     });
 
     it('treats a 404 as already gone', async () => {
@@ -184,13 +193,14 @@ describe('Main page: message actions', () => {
       await page.type(text, page.editor);
     }
 
-    it('shows the text in a focused editor in place of the message', async () => {
+    it('shows the text, selected, in a focused editor in place of the message', async () => {
       await page.choose('Edit', 'first');
 
       expect(page.messages).toEqual(['[editor]', 'second']);
       expect(page.editor.value).toBe('first');
       expect(page.editor.placeholder).toBe('Edit message…');
       expect(document.activeElement).toBe(page.editor);
+      expect([page.editor.selectionStart, page.editor.selectionEnd]).toEqual([0, 'first'.length]);
       expect(page.text('.message-editor-label')).toBe('EDITING');
       expect(page.message(11).querySelector('[aria-label="Message actions"], time')).toBeNull();
       expect(page.button('Cancel')).toBeTruthy();
@@ -205,6 +215,13 @@ describe('Main page: message actions', () => {
       expect(page.messages).toEqual(['updated', 'second']);
       expect(textOf(page.message('updated').querySelector('.message-meta'))).toBe('edited ·10:00');
       expect(page.preview('Ada Lovelace')).toBe('Hello');
+    });
+
+    it('shows the text as the server saved it', async () => {
+      page.messageApi.editMessage.mockReturnValueOnce(of({ id: 11, content: 'updated', editedAt: '2026-01-01T11:30:00' }));
+      await draft('first', 'updated  ');
+      await page.click('Save');
+      expect(page.message(11).querySelector('.message-content')!.textContent).toBe('updated');
     });
 
     it('updates the chat list when the last message was edited', async () => {
@@ -283,6 +300,17 @@ describe('Main page: message actions', () => {
       expect(page.find('.message-editor')).toBeNull();
       await page.openChat('Ada Lovelace');
       expect(page.messages).toEqual(['first', 'second']);
+    });
+
+    it('is possible again after switching chats while saving', async () => {
+      page.messageApi.editMessage.mockReturnValueOnce(new Subject());
+      await draft('first', 'updated');
+      await page.click('Save');
+      await page.openChat('Alan Turing');
+      await page.openChat('Ada Lovelace');
+      await draft('first', 'second try');
+      await page.click('Save');
+      expect(page.messages).toEqual(['second try', 'second']);
     });
 
     it('keeps a second editor open when saving the first message finishes', async () => {

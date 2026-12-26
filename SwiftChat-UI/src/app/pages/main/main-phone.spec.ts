@@ -2,7 +2,8 @@ import { Subject } from 'rxjs';
 
 import { MessageResponse } from '../../services/models/message-response';
 import { StringResponse } from '../../services/models/string-response';
-import { closePage, MainPage, openPage, place } from './main.testing';
+import { place } from './layout.testing';
+import { closePage, MainPage, openPage } from './main.testing';
 import { mine, theirImage, theirs } from './test-data.testing';
 
 vi.mock('sockjs-client', () => ({ default: vi.fn() }));
@@ -211,6 +212,14 @@ describe('Main page on phones', () => {
     expect(page.find('.recording-bar')).toBeNull();
   });
 
+  it('releases the local copy of a sent voice message when leaving', async () => {
+    await open('Ada Lovelace');
+    await page.click('Record a voice message');
+    await page.click('Send voice message');
+    await page.browserBack();
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:1');
+  });
+
   it('updates the preview of a message whose answer arrives after going back', async () => {
     const answer = new Subject<MessageResponse>();
     page.messageApi.saveMessage.mockReturnValueOnce(answer);
@@ -239,12 +248,14 @@ describe('Main page on phones', () => {
   it('closes the image viewer, then the chat, with the browser Back', async () => {
     await open('Ada Lovelace');
     await page.imageLoads(41);
-    await page.click(page.message(41).querySelector('button')!);
+    const image = page.message(41).querySelector('button')!;
+    await page.click(image);
     expect(page.find('dialog.viewer')).not.toBeNull();
 
     await page.browserBack();
     expect(page.find('dialog.viewer')).toBeNull();
     expect(isListShown()).toBe(false);
+    expect(document.activeElement).toBe(image);
     await page.browserBack();
     expect(isListShown()).toBe(true);
   });

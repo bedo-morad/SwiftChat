@@ -333,11 +333,6 @@ export function closePage(page: MainPage): void {
   vi.restoreAllMocks();
 }
 
-/** Gives an element a position, which jsdom does not have. */
-export function place(element: HTMLElement, top: number, bottom: number): void {
-  element.getBoundingClientRect = () => new DOMRect(0, top, 100, bottom - top);
-}
-
 export function textOf(element: Element | null | undefined): string {
   return (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
