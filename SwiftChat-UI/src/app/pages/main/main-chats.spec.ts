@@ -1,6 +1,7 @@
 import { of, Subject, throwError } from 'rxjs';
 
 import { ChatFavoriteResponse } from '../../services/models/chat-favorite-response';
+import { END, scrollUp } from './layout.testing';
 import { closePage, MainPage, openPage, PageOptions } from './main.testing';
 import { ADA, ALAN, theirs } from './test-data.testing';
 
@@ -71,6 +72,13 @@ describe('Main page: chats', () => {
       expect(page.chatRow('Ada Lovelace').getAttribute('aria-current')).toBeNull();
     });
 
+    it('leaves the focus in the list in wide windows', async () => {
+      await open();
+      page.chatRow('Ada Lovelace').focus();
+      await page.openChat('Ada Lovelace');
+      expect(document.activeElement).toBe(page.chatRow('Ada Lovelace'));
+    });
+
     it('drops the old messages at once and shows the new ones when they arrive', async () => {
       await open();
       await page.openChat('Ada Lovelace');
@@ -107,10 +115,9 @@ describe('Main page: chats', () => {
       await open();
       await page.openChat('Ada Lovelace');
       const stream = page.get('.message-stream');
-      Object.defineProperty(stream, 'scrollHeight', { get: () => 9999 });
-      stream.scrollTop = 0;
+      scrollUp(stream);
       await page.openChat('Alan Turing');
-      expect(stream.scrollTop).toBe(9999);
+      expect(stream.scrollTop).toBe(END);
     });
   });
 
@@ -187,6 +194,32 @@ describe('Main page: chats', () => {
       expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Could not update favorite. Try again.');
       await page.click(page.filter('Favorites'));
       expect(page.chatNames).toEqual([]);
+    });
+
+    it('keeps the star when removing it fails', async () => {
+      await open({ chats: [FAVORITE, ALAN] });
+      await page.openChat('Ada Lovelace');
+      page.chatApi.setFavorite.mockReturnValueOnce(throwError(() => new Error('fail')));
+      await page.click('Remove from favorites');
+
+      expect(isFavorite()).toBe(true);
+      await page.click(page.filter('Favorites'));
+      expect(page.chatNames).toEqual(['Ada Lovelace']);
+    });
+
+    it('stars its own chat when the answer arrives after opening another one', async () => {
+      await open();
+      const answer = new Subject<ChatFavoriteResponse>();
+      page.chatApi.setFavorite.mockReturnValueOnce(answer);
+      await page.openChat('Ada Lovelace');
+      await page.click('Add to favorites');
+      await page.openChat('Alan Turing');
+      answer.next({ favoritedAt: '2026-01-02T10:00:00' });
+      await page.settle();
+
+      expect(isFavorite()).toBe(false);
+      await page.click(page.filter('Favorites'));
+      expect(page.chatNames).toEqual(['Ada Lovelace']);
     });
 
     it('keeps the star when an existing favorite is opened from the contact list', async () => {

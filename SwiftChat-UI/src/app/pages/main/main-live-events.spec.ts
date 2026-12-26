@@ -1,5 +1,6 @@
 import { of } from 'rxjs';
 
+import { END, scrollUp } from './layout.testing';
 import { closePage, MainPage, openPage } from './main.testing';
 import { ADA, ALAN } from './test-data.testing';
 
@@ -11,6 +12,11 @@ describe('Main page: live events', () => {
   beforeEach(async () => page = await openPage());
 
   afterEach(() => closePage(page));
+
+  const EDIT_OF_THEIRS = {
+    type: 'EDIT', messageType: 'TEXT', chatId: 'chat-1', messageId: 12,
+    content: 'edited elsewhere', editedAt: '2026-01-01T12:00:00',
+  } as const;
 
   describe('in the open chat', () => {
     beforeEach(() => page.openChat('Ada Lovelace'));
@@ -43,10 +49,19 @@ describe('Main page: live events', () => {
 
     it('scrolls to a new message', async () => {
       const stream = page.get('.message-stream');
-      Object.defineProperty(stream, 'scrollHeight', { get: () => 9999 });
-      stream.scrollTop = 0;
+      scrollUp(stream);
       await page.receiveText('news', 55);
-      expect(stream.scrollTop).toBe(9999);
+      expect(stream.scrollTop).toBe(END);
+    });
+
+    it('does not move someone who is reading old messages when messages are seen or edited', async () => {
+      const stream = page.get('.message-stream');
+      scrollUp(stream);
+      const { scrollTop } = stream;
+      await page.receive({ type: 'SEEN', chatId: 'chat-1' });
+      expect(stream.scrollTop).toBe(scrollTop);
+      await page.receive(EDIT_OF_THEIRS);
+      expect(stream.scrollTop).toBe(scrollTop);
     });
 
     it('has told the server that a new message was seen once the message box is clicked', async () => {
@@ -99,13 +114,34 @@ describe('Main page: live events', () => {
       expect(page.find('.delete-modal')).toBeNull();
     });
 
+    it('leaves the open menu and the draft alone when another message is deleted or edited', async () => {
+      await page.toggleMenu('mine');
+      await page.receive(EDIT_OF_THEIRS);
+      expect(page.menuItems).toEqual(['Edit', 'Pin', 'Delete']);
+      await page.receiveText('news', 55);
+      await page.receive({ type: 'DELETED', chatId: 'chat-1', messageId: 55 });
+      expect(page.menuItems).toEqual(['Edit', 'Pin', 'Delete']);
+
+      await page.toggleMenu('mine');
+      await page.choose('Edit', 'mine');
+      await page.type('draft', page.editor);
+      await page.receive({ ...EDIT_OF_THEIRS, content: 'edited again' });
+      expect(page.messages).toEqual(['[editor]', 'edited again']);
+      await page.receive({ type: 'DELETED', chatId: 'chat-1', messageId: 12 });
+      expect(page.messages).toEqual(['[editor]']);
+      expect(page.editor.value).toBe('draft');
+    });
+
+    it('keeps the focus on a message when the one above it is deleted', async () => {
+      const menuButton = () => page.message('theirs').querySelector<HTMLElement>('[aria-label="Message actions"]')!;
+      menuButton().focus();
+      await page.receive({ type: 'DELETED', chatId: 'chat-1', messageId: 11 });
+      expect(document.activeElement).toBe(menuButton());
+    });
+
     it('updates an edited message, and the echo of an own edit changes nothing', async () => {
-      const edit = {
-        type: 'EDIT', messageType: 'TEXT', chatId: 'chat-1', messageId: 12,
-        content: 'edited elsewhere', editedAt: '2026-01-01T12:00:00',
-      } as const;
       for (let times = 0; times < 2; times++) {
-        await page.receive(edit);
+        await page.receive(EDIT_OF_THEIRS);
         expect(page.messages).toEqual(['mine', 'edited elsewhere']);
         expect(page.message(12).textContent).toContain('edited ·');
         expect(page.preview('Ada Lovelace')).toBe('edited elsewhere');
@@ -148,6 +184,16 @@ describe('Main page: live events', () => {
       await page.send('Hello');
       expect(page.messageApi.saveMessage.mock.lastCall![0].body)
         .toMatchObject({ chatId: 'chat-3', senderId: 'me', recipientId: 'katherine' });
+    });
+
+    it('adds a chat when the first message from someone new is a voice message', async () => {
+      await page.receive({
+        type: 'AUDIO', messageType: 'AUDIO', chatId: 'chat-3', messageId: 55,
+        senderId: 'katherine', chatName: 'Katherine Johnson',
+      });
+      expect(page.chatNames).toEqual(['Katherine Johnson', 'Ada Lovelace', 'Alan Turing']);
+      expect(page.preview('Katherine Johnson')).toBe('Voice message');
+      expect(page.unread('Katherine Johnson')).toBe('1');
     });
 
     it.each([
@@ -197,6 +243,29 @@ describe('Main page: live events', () => {
       expect(bubble()).toBeNull();
       expect(page.preview('Ada Lovelace')).toBe('done');
       expect(page.preview('Alan Turing')).toBe('typing…');
+    });
+
+    it.each([
+      ['an image', { type: 'IMAGE', messageType: 'IMAGE', media: btoa('GIF89a') }],
+      ['a voice message', { type: 'AUDIO', messageType: 'AUDIO' }],
+    ] as const)('ends when %s arrives', async (_, event) => {
+      await page.openChat('Ada Lovelace');
+      await typing('chat-1');
+      await page.receive({ ...event, chatId: 'chat-1', messageId: 55 });
+      expect(bubble()).toBeNull();
+    });
+
+    it('lasts 3 seconds again when it starts anew after a message', async () => {
+      await page.openChat('Ada Lovelace');
+      await typing('chat-1');
+      await page.settle(1000);
+      await page.receiveText('first part', 55);
+      await page.settle(1000);
+      await typing('chat-1');
+      await page.settle(2999);
+      expect(bubble()).not.toBeNull();
+      await page.settle(1);
+      expect(bubble()).toBeNull();
     });
   });
 });
