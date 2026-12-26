@@ -193,6 +193,15 @@ describe('Main page: voice recording', () => {
       expect(page.microphone.getUserMedia).not.toHaveBeenCalled();
     });
 
+    it('turns the microphone off when the recorder cannot be created', async () => {
+      vi.stubGlobal('MediaRecorder', class {
+        static readonly isTypeSupported = FakeRecorder.isTypeSupported;
+        constructor() { throw new Error('fail'); }
+      });
+      await expectRefusal(UNSUPPORTED);
+      expect(page.microphone.getUserMedia).toHaveBeenCalledOnce();
+    });
+
     it('turns the microphone off when the recorder fails to start', async () => {
       vi.spyOn(FakeRecorder.prototype, 'start').mockImplementation(() => { throw new Error('fail'); });
       await expectRefusal(UNSUPPORTED);
@@ -248,6 +257,13 @@ describe('Main page: voice recording', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(page.microphone.isOn).toBe(false);
     expect(page.messageApi.uploadMessage).not.toHaveBeenCalled();
+  });
+
+  it('releases the local copy when the page is closed', async () => {
+    await record();
+    await page.click('Send voice message');
+    page.close();
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:1');
   });
 
   it('says so and adds nothing when the upload fails', async () => {

@@ -57,24 +57,30 @@ export class FakeRecorder extends EventTarget {
   }
 
   pause(): void {
+    this.requireActive();
     this.state = 'paused';
   }
 
   resume(): void {
+    this.requireActive();
     this.state = 'recording';
   }
 
   /** Hands over the last audio later, as the browser does. */
   stop(): void {
-    if (this.state === 'inactive') {
-      throw new DOMException('Not recording', 'InvalidStateError');
-    }
+    this.requireActive();
     this.state = 'inactive';
     clearInterval(this.slices);
     setTimeout(() => {
       this.send('end');
       this.emit(new Event('stop'));
     });
+  }
+
+  private requireActive(): void {
+    if (this.state === 'inactive') {
+      throw new DOMException('Not recording', 'InvalidStateError');
+    }
   }
 
   private send(audio: string): void {
