@@ -1,0 +1,256 @@
+import { Observable, Subject, throwError } from 'rxjs';
+
+import { MessageResponse } from '../../services/models/message-response';
+import { END, scrollUp } from './layout.testing';
+import { closePage, MainPage, openPage, textOf } from './main.testing';
+
+vi.mock('sockjs-client', () => ({ default: vi.fn() }));
+
+describe('Main page: composer', () => {
+  let page: MainPage;
+
+  beforeEach(async () => {
+    page = await openPage();
+    await page.openChat('Ada Lovelace');
+  });
+
+  afterEach(() => closePage(page));
+
+  /** Holds back the next answer to a request. Call the result to send it. */
+  function answerTo(
+    request: { mockReturnValueOnce(answer: Observable<MessageResponse>): unknown },
+  ): (id: number) => Promise<void> {
+    const answer = new Subject<MessageResponse>();
+    request.mockReturnValueOnce(answer);
+    return id => {
+      answer.next({ id });
+      return page.settle();
+    };
+  }
+
+  describe('text', () => {
+    it.each([
+      ['the button', () => page.click('Send message')],
+      ['Enter', () => page.press('Enter', page.messageBox)],
+    ])('is sent with %s, then shown in the conversation and in the list', async (_, send) => {
+      await page.type('on my way');
+      await send();
+
+      expect(page.messageApi.saveMessage).toHaveBeenCalledExactlyOnceWith({
+        body: { chatId: 'chat-1', senderId: 'me', recipientId: 'ada', content: 'on my way', messageType: 'TEXT' },
+      });
+      expect(page.messages).toEqual(['mine', 'theirs', 'on my way']);
+      const message = page.message('on my way');
+      expect(message.classList).toContain('self-message');
+      expect(message.querySelector('[aria-label="Sent"]')).not.toBeNull();
+      expect(textOf(message.querySelector('time'))).toBe('12:00');
+      expect(page.preview('Ada Lovelace')).toBe('on my way');
+      expect(page.listTime('Ada Lovelace')).toBe('12:00');
+      expect(page.preview('Alan Turing')).toBe('Hi');
+      expect(page.messageBox.value).toBe('');
+      expect(page.findButton('Send message')).toBeUndefined();
+    });
+
+    it('scrolls to the sent message', async () => {
+      const stream = page.get('.message-stream');
+      scrollUp(stream);
+      await page.send('on my way');
+      expect(stream.scrollTop).toBe(END);
+    });
+
+    it('goes to the other person in a chat that they started', async () => {
+      await page.openChat('Alan Turing');
+      await page.send('hello');
+      expect(page.messageApi.saveMessage).toHaveBeenCalledExactlyOnceWith({
+        body: { chatId: 'chat-2', senderId: 'me', recipientId: 'alan', content: 'hello', messageType: 'TEXT' },
+      });
+      expect(page.message('hello').classList).toContain('self-message');
+    });
+
+    it('can be deleted right after it was sent', async () => {
+      await page.send('oops');
+      await page.deleteMessage('oops');
+      expect(page.messageApi.deleteMessage).toHaveBeenCalledExactlyOnceWith({ messageId: 77 });
+    });
+
+    it('is not sent when the box is empty, which offers a voice message instead', async () => {
+      await page.press('Enter', page.messageBox);
+      expect(page.messageApi.saveMessage).not.toHaveBeenCalled();
+      expect(page.findButton('Send message')).toBeUndefined();
+      expect(page.findButton('Record a voice message')).toBeDefined();
+      await page.type('a');
+      expect(page.findButton('Record a voice message')).toBeUndefined();
+    });
+
+    it('is not sent by other keys', async () => {
+      await page.type('on my way');
+      await page.press('a', page.messageBox);
+      expect(page.messageApi.saveMessage).not.toHaveBeenCalled();
+    });
+
+    it('is listed once when its live event arrives before the answer', async () => {
+      const answer = answerTo(page.messageApi.saveMessage);
+      await page.send('on my way');
+      await page.receiveText('on my way', 77);
+      await answer(77);
+      expect(page.messages).toEqual(['mine', 'theirs', 'on my way']);
+    });
+
+    it('updates only the list when its chat is no longer open by the time of the answer', async () => {
+      const answer = answerTo(page.messageApi.saveMessage);
+      await page.send('on my way');
+      await page.openChat('Alan Turing');
+      await answer(77);
+
+      expect(page.openChatName).toBe('Alan Turing');
+      expect(page.messages).toEqual([]);
+      expect(page.messageBox.value).toBe('');
+      expect(page.preview('Ada Lovelace')).toBe('on my way');
+      expect(page.preview('Alan Turing')).toBe('Hi');
+    });
+
+    it('typed in the next chat stays when the answer for the last one arrives', async () => {
+      const answer = answerTo(page.messageApi.saveMessage);
+      await page.send('on my way');
+      await page.openChat('Alan Turing');
+      await page.type('hello Alan');
+      await answer(77);
+      expect(page.messageBox.value).toBe('hello Alan');
+    });
+  });
+
+  it('adds emojis to the text, and closes the picker after sending', async () => {
+    await page.type('hi ');
+    await page.click('Choose an emoji');
+    expect(page.button('Choose an emoji').getAttribute('aria-expanded')).toBe('true');
+    await page.click(page.get('emoji-mart [aria-label$=", smile"]'));
+    expect(page.messageBox.value).toBe('hi 😄');
+
+    await page.click('Send message');
+    expect(page.messages.at(-1)).toBe('hi 😄');
+    expect(page.find('emoji-mart')).toBeNull();
+    await page.click('Choose an emoji');
+    await page.click('Choose an emoji');
+    expect(page.find('emoji-mart')).toBeNull();
+  });
+
+  it('tells the other person that the user is typing when an emoji is added', async () => {
+    await page.click('Choose an emoji');
+    await page.click(page.get('emoji-mart [aria-label$=", smile"]'));
+    expect(page.typingSignals).toEqual(['chat-1']);
+  });
+
+  describe('image', () => {
+    const GIF = () => new File(['GIF89a'], 'photo.gif', { type: 'image/gif' });
+    const UNSUPPORTED = 'Only JPG, PNG, GIF and WebP images can be sent';
+
+    it('is picked with the attach button, which offers only types that can be shown', async () => {
+      const input = page.get<HTMLInputElement>('input[type="file"]');
+      expect(input.accept).toBe('image/jpeg, image/png, image/gif, image/webp');
+      const opened = vi.fn();
+      input.addEventListener('click', opened);
+      await page.click('Attach a file');
+      expect(opened).toHaveBeenCalledOnce();
+    });
+
+    it('is uploaded, then shown in the conversation and in the list', async () => {
+      const file = GIF();
+      await page.attach(file);
+
+      expect(page.messageApi.uploadMessage).toHaveBeenCalledExactlyOnceWith({ chatId: 'chat-1', body: { file } });
+      expect(page.messages).toEqual(['mine', 'theirs', '[image]']);
+      expect(page.message(78).classList).toContain('self-message');
+      expect(page.message(78).querySelector('img')!.src).toBe(`data:image/gif;base64,${btoa('GIF89a')}`);
+      expect(page.preview('Ada Lovelace')).toBe('Attachment');
+      expect(page.listTime('Ada Lovelace')).toBe('12:00');
+      expect(page.preview('Alan Turing')).toBe('Hi');
+      expect(page.toast.error).not.toHaveBeenCalled();
+    });
+
+    it('can be picked a second time', async () => {
+      const input = page.pickFile(GIF());
+      await page.settle();
+      expect(input.value).toBe('');
+    });
+
+    it('is not sent when the file window is closed without a choice', async () => {
+      const input = page.get<HTMLInputElement>('input[type="file"]');
+      Object.defineProperty(input, 'files', { value: [], configurable: true });
+      const failed = vi.fn((event: Event) => event.preventDefault());
+      window.addEventListener('error', failed);
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await page.settle(10);
+      window.removeEventListener('error', failed);
+
+      expect(failed).not.toHaveBeenCalled();
+      expect(page.messageApi.uploadMessage).not.toHaveBeenCalled();
+      expect(page.toast.error).not.toHaveBeenCalled();
+    });
+
+    it('is refused when it is not really an image', async () => {
+      const input = page.pickFile(new File(['<svg/>'], 'photo.png', { type: 'image/png' }));
+      await page.settle(10);
+      expect(page.toast.error).toHaveBeenCalledExactlyOnceWith(UNSUPPORTED);
+      expect(page.messageApi.uploadMessage).not.toHaveBeenCalled();
+      expect(page.messages).toEqual(['mine', 'theirs']);
+      expect(input.value).toBe('');
+    });
+
+    it('can be 50 MB, but not larger', async () => {
+      const ofSize = (size: number) => Object.defineProperty(GIF(), 'size', { value: size });
+      await page.attach(ofSize(50 * 1024 * 1024 + 1));
+      expect(page.messageApi.uploadMessage).not.toHaveBeenCalled();
+      expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Images can be up to 50 MB');
+
+      await page.attach(ofSize(50 * 1024 * 1024));
+      expect(page.messageApi.uploadMessage).toHaveBeenCalledOnce();
+      expect(page.toast.error).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      [400, UNSUPPORTED],
+      [500, 'Could not send image. Try again.'],
+    ])('is not added when the server answers %i', async (status, message) => {
+      page.messageApi.uploadMessage.mockReturnValueOnce(throwError(() => ({ status })));
+      await page.attach(GIF());
+      expect(page.toast.error).toHaveBeenCalledExactlyOnceWith(message);
+      expect(page.messages).toEqual(['mine', 'theirs']);
+      expect(page.preview('Ada Lovelace')).toBe('Hello');
+    });
+
+    it('is not sent when the file cannot be read', async () => {
+      vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader) {
+        setTimeout(() => this.dispatchEvent(new ProgressEvent('error')));
+      });
+      await page.attach(GIF());
+      expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Could not send image. Try again.');
+      expect(page.messageApi.uploadMessage).not.toHaveBeenCalled();
+    });
+
+    it('goes to the chat it was picked in when another one is opened before the file is read', async () => {
+      page.pickFile(GIF());
+      expect(page.messageApi.uploadMessage).not.toHaveBeenCalled();
+      await page.openChat('Alan Turing');
+      await page.settle(10);
+
+      expect(page.messageApi.uploadMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ chatId: 'chat-1' }));
+      expect(page.openChatName).toBe('Alan Turing');
+      expect(page.messages).toEqual([]);
+    });
+
+    it('updates only the list when another chat is open by the time of the answer', async () => {
+      const answer = answerTo(page.messageApi.uploadMessage);
+      await page.attach(GIF());
+      expect(page.preview('Ada Lovelace')).toBe('Hello');
+      await page.openChat('Alan Turing');
+      await answer(78);
+
+      expect(page.messages).toEqual([]);
+      expect(page.preview('Ada Lovelace')).toBe('Attachment');
+      expect(page.listTime('Ada Lovelace')).toBe('12:00');
+      expect(page.unread('Ada Lovelace')).toBe('');
+      expect(page.preview('Alan Turing')).toBe('Hi');
+      expect(page.listTime('Alan Turing')).toBe('09:00');
+    });
+  });
+});

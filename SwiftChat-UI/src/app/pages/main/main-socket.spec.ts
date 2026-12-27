@@ -1,282 +1,226 @@
-import { TestBed } from '@angular/core/testing';
-import SockJS from 'sockjs-client';
-import { Observable, of, Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
-import { FakeSocket } from '../../chat/fake-socket.testing';
 import { ChatResponse } from '../../services/models/chat-response';
 import { MessageResponse } from '../../services/models/message-response';
-import { ChatService } from '../../services/services/chat.service';
-import { MessageService } from '../../services/services/message.service';
-import { UserService } from '../../services/services/user.service';
-import { KeycloakService } from '../../utils/keycloak/keycloak-service';
-import { ToastService } from '../../utils/toast/toast-service';
-import { Main } from './main';
+import { closePage, MainPage, openPage } from './main.testing';
+import { ADA, ALAN, theirs } from './test-data.testing';
 
 vi.mock('sockjs-client', () => ({ default: vi.fn() }));
 
-const sockets = FakeSocket.opened;
+describe('Main page: live connection', () => {
+  let page: MainPage;
 
-describe('Main WebSocket', () => {
-  const getValidToken = vi.fn();
-  const getChats = vi.fn((): Observable<ChatResponse[]> => of([]));
-  const getMessages = vi.fn((): Observable<MessageResponse[]> => of([]));
-  const uploadMessage = vi.fn();
-  let fixture: ReturnType<typeof TestBed.createComponent<Main>>;
+  const open = async (...messages: MessageResponse[]) => {
+    page = await openPage({ messages: { 'chat-1': messages }, connected: false });
+  };
 
-  beforeEach(async () => {
-    vi.useFakeTimers();
-    sockets.length = 0;
-    vi.mocked(SockJS).mockImplementation(function (url: string) {
-      return new FakeSocket(url) as unknown as WebSocket;
-    });
-    getChats.mockReset().mockReturnValue(of([]));
-    getMessages.mockReset().mockReturnValue(of([]));
-    getValidToken.mockReset().mockResolvedValue('token-1');
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: ChatService, useValue: { getChatsByRecipientId: getChats } },
-        {
-          provide: MessageService,
-          useValue: { getMessagesByChatId: getMessages, setMessagesToSeen: () => of(undefined), uploadMessage },
-        },
-        { provide: UserService, useValue: { getAllUsersExceptSelf: () => of([]) } },
-        { provide: ToastService, useValue: {} },
-        { provide: KeycloakService, useValue: { keycloak: { tokenParsed: { sub: 'ada' } }, userId: 'ada', getValidToken } },
-      ],
-    });
-    fixture = TestBed.createComponent(Main);
-    fixture.detectChanges();
-    await vi.advanceTimersByTimeAsync(0);
-  });
-
-  afterEach(() => {
-    fixture.destroy();
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
+  afterEach(() => closePage(page));
 
   it('reconnects with a fresh token and reloads what it missed', async () => {
-    sockets[0].accept();
-    expect(sockets[0].sent[0]).toContain('Authorization:Bearer token-1');
-    expect(sockets[0].sent[1]).toContain('destination:/user/ada/chat');
-    expect(getChats).toHaveBeenCalledTimes(1);
+    await open();
+    page.sockets[0].accept();
+    expect(page.sockets[0].sent[0]).toContain('Authorization:Bearer token-1');
+    expect(page.sockets[0].sent[1]).toContain('destination:/user/me/chat');
+    expect(page.chatApi.getChatsByRecipientId).toHaveBeenCalledTimes(1);
 
-    getValidToken.mockResolvedValue('token-2');
-    sockets[0].drop();
-    await vi.advanceTimersByTimeAsync(5000);
-
-    expect(sockets.length).toBe(2);
-    sockets[1].accept();
-    expect(sockets[1].sent[0]).toContain('Authorization:Bearer token-2');
-    expect(getChats).toHaveBeenCalledTimes(2);
+    page.keycloak.getValidToken.mockResolvedValue('token-2');
+    await page.reconnect();
+    expect(page.sockets).toHaveLength(2);
+    expect(page.sockets[1].sent[0]).toContain('Authorization:Bearer token-2');
+    expect(page.chatApi.getChatsByRecipientId).toHaveBeenCalledTimes(2);
+    expect(page.messageApi.getMessagesByChatId).not.toHaveBeenCalled();
   });
 
   it('does not reconnect after the page is closed', async () => {
-    sockets[0].accept();
-    fixture.destroy();
-    await vi.advanceTimersByTimeAsync(60000);
-    expect(sockets.length).toBe(1);
+    await open();
+    page.sockets[0].accept();
+    page.close();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(page.sockets).toHaveLength(1);
   });
 
-  it('writes neither the token nor messages to the console', () => {
+  it('writes neither the token nor messages to the console', async () => {
     const log = vi.spyOn(console, 'log');
-    sockets[0].accept();
-    const body = JSON.stringify({ type: 'MESSAGE', chatId: 'chat-1', content: 'secret' });
-    sockets[0].notify(body);
-
-    expect((fixture.componentInstance.chats()[0]).lastMessage).toBe('secret');
+    await open();
+    page.sockets[0].accept();
+    await page.receiveText('secret', 55);
+    expect(page.preview('Ada Lovelace')).toBe('secret');
     expect(log).not.toHaveBeenCalled();
   });
 
   describe('typing signals', () => {
-    const CHATS: ChatResponse[] = ['Cleo', 'Dora'].map((name, index) =>
-      ({ id: `chat-${index + 1}`, name, senderId: 'ada', recipientId: name.toLowerCase(), unreadCount: 0 }));
-    const page = () => fixture.nativeElement as HTMLElement;
-
-    /** The chats that a typing signal was sent for, on any connection. */
-    const signals = () => sockets.flatMap(socket => socket.sent)
-      .filter(frame => frame.includes('destination:/app/typing'))
-      .map(frame => JSON.parse(frame.slice(frame.indexOf('{'), -1)).chatId);
-
-    function openChat(name: string): void {
-      Array.from(page().querySelectorAll<HTMLElement>('.conversation-row'))
-        .find(row => row.textContent!.includes(name))!.click();
-      fixture.detectChanges();
-    }
-
-    function type(text: string): void {
-      const input = page().querySelector<HTMLInputElement>('.message-input')!;
-      input.value = text;
-      input.dispatchEvent(new Event('input'));
-    }
-
-    beforeEach(() => {
-      fixture.componentInstance.chats.set(CHATS);
-      fixture.detectChanges();
-      openChat('Cleo');
+    beforeEach(async () => {
+      await open();
+      await page.openChat('Ada Lovelace');
     });
 
     it('are sent at most every 2 seconds', async () => {
-      sockets[0].accept();
-      type('a');
-      await vi.advanceTimersByTimeAsync(1999);
-      type('ab');
-      expect(signals()).toEqual(['chat-1']);
-      await vi.advanceTimersByTimeAsync(1);
-      type('abc');
-      expect(signals()).toEqual(['chat-1', 'chat-1']);
+      page.sockets[0].accept();
+      await page.type('a');
+      await page.settle(1999);
+      await page.type('ab');
+      expect(page.typingSignals).toEqual(['chat-1']);
+      await page.settle(1);
+      await page.type('abc');
+      expect(page.typingSignals).toEqual(['chat-1', 'chat-1']);
     });
 
-    it('are sent at once after switching chats', () => {
-      sockets[0].accept();
-      type('a');
-      openChat('Dora');
-      type('b');
-      openChat('Cleo');
-      type('c');
-      expect(signals()).toEqual(['chat-1', 'chat-2', 'chat-1']);
+    it('are sent at once after switching chats', async () => {
+      page.sockets[0].accept();
+      await page.type('a');
+      await page.openChat('Alan Turing');
+      await page.type('b');
+      await page.openChat('Ada Lovelace');
+      await page.type('c');
+      expect(page.typingSignals).toEqual(['chat-1', 'chat-2', 'chat-1']);
     });
 
-    it('do not count towards the limit when they could not be sent', () => {
-      type('a');
-      sockets[0].accept();
-      type('ab');
-      expect(signals()).toEqual(['chat-1']);
+    it('do not count towards the limit when they could not be sent', async () => {
+      await page.type('a');
+      page.sockets[0].accept();
+      await page.type('ab');
+      expect(page.typingSignals).toEqual(['chat-1']);
+    });
+
+    it('are not sent for blank text', async () => {
+      page.sockets[0].accept();
+      await page.type('  ');
+      expect(page.typingSignals).toEqual([]);
     });
   });
 
-  describe('with an open chat', () => {
-    const CHAT: ChatResponse = { id: 'chat-1', name: 'Cleo', senderId: 'ada', recipientId: 'cleo', unreadCount: 0 };
-    const text = (id: number, content = `text ${id}`): MessageResponse =>
-      ({ id, content, type: 'TEXT', state: 'SENT', senderId: 'cleo', recipientId: 'ada' });
-    let answer: Subject<MessageResponse[]>;
-
-    function open(messages: MessageResponse[]): void {
-      getMessages.mockReturnValueOnce(of(messages));
-      (fixture.componentInstance as any).chatSelected(CHAT);
-      sockets[0].accept();
+  describe('after a dropped connection', () => {
+    /** Reconnects and leaves the request for the messages of the open chat running. */
+    async function reconnect(): Promise<(...messages: MessageResponse[]) => Promise<void>> {
+      const answer = new Subject<MessageResponse[]>();
+      page.messageApi.getMessagesByChatId.mockReturnValueOnce(answer);
+      await page.reconnect();
+      return sender(answer);
     }
 
-    /** Drops the connection and leaves the message list request of the reload running. */
-    async function reconnect(chat: ChatResponse = CHAT): Promise<void> {
-      answer = new Subject();
-      getMessages.mockReturnValueOnce(answer);
-      getChats.mockReturnValueOnce(of([chat]));
-      sockets[0].drop();
-      await vi.advanceTimersByTimeAsync(5000);
-      sockets[1].accept();
-    }
+    const sender = (answer: Subject<MessageResponse[]>) => (...loaded: MessageResponse[]) => {
+      answer.next(loaded);
+      return page.settle();
+    };
+    const edit = (messageId: number, content: string) => page.receive({
+      type: 'EDIT', messageType: 'TEXT', chatId: 'chat-1', messageId, content, editedAt: '2026-01-01T10:00:00',
+    });
+    const pinned = () => page.text('.pinned-snippet');
 
-    function notify(notification: object): void {
-      const body = JSON.stringify({ chatId: 'chat-1', senderId: 'cleo', recipientId: 'ada', messageType: 'TEXT', ...notification });
-      sockets[1].notify(body);
+    async function openAda(...shown: MessageResponse[]): Promise<void> {
+      await open(...shown);
+      page.sockets[0].accept();
+      await page.openChat('Ada Lovelace');
     }
-
-    const shown = () => fixture.componentInstance.chatMessages().map(message => message.content);
 
     it('keeps a message received while the reload runs, and lists it once', async () => {
-      open([text(1)]);
-      await reconnect();
-      notify({ type: 'MESSAGE', messageId: 3, content: 'text 3' });
-      answer.next([text(1), text(2)]);
-      expect(shown()).toEqual(['text 1', 'text 2', 'text 3']);
-
-      notify({ type: 'MESSAGE', messageId: 2, content: 'text 2' });
-      expect(shown()).toEqual(['text 1', 'text 2', 'text 3']);
+      await openAda(theirs(1));
+      const answer = await reconnect();
+      await page.receiveText('text 3', 3);
+      await answer(theirs(1), theirs(2));
+      expect(page.messages).toEqual(['text 1', 'text 2', 'text 3']);
+      await page.receiveText('text 2', 2);
+      expect(page.messages).toEqual(['text 1', 'text 2', 'text 3']);
     });
 
     it('does not bring back a deleted message, even one it had not loaded yet', async () => {
-      open([text(1), text(2)]);
-      await reconnect();
-      notify({ type: 'DELETED', messageId: 1 });
-      notify({ type: 'DELETED', messageId: 3 });
-      answer.next([text(1), text(2), text(3)]);
-      expect(shown()).toEqual(['text 2']);
+      await openAda(theirs(1), theirs(2));
+      const answer = await reconnect();
+      await page.receive({ type: 'DELETED', chatId: 'chat-1', messageId: 1 });
+      await page.receive({ type: 'DELETED', chatId: 'chat-1', messageId: 3 });
+      await answer(theirs(1), theirs(2), theirs(3));
+      expect(page.messages).toEqual(['text 2']);
     });
 
-    it('reloads again when a message it had not loaded yet is edited', async () => {
-      open([]);
-      await reconnect();
-      getMessages.mockReturnValueOnce(of([{ ...text(1, 'new'), editedAt: '2026-01-01T10:00:00' }]));
-      notify({ type: 'EDIT', messageId: 1, content: 'new' });
-      answer.next([text(1, 'old')]);
-      expect(shown()).toEqual(['new']);
+    it('does not bring back a message deleted here', async () => {
+      await openAda(theirs(1, 'mine', { senderId: 'me' }), theirs(2));
+      const answer = await reconnect();
+      await page.deleteMessage('mine');
+      await answer(theirs(1), theirs(2));
+      expect(page.messages).toEqual(['text 2']);
     });
 
-    it('ignores the answer when no chat or another chat is open by then', async () => {
-      open([text(1)]);
-      await reconnect();
-      fixture.componentInstance.selectedChat.set({});
-      fixture.componentInstance.chatMessages.set([]);
-      answer.next([text(1), text(2)]);
-      expect(shown()).toEqual([]);
+    it.each([
+      ['before', true],
+      ['after', false],
+    ])('reloads again when a message it had not loaded yet is edited, with that answer %s the first', async (_, editedFirst) => {
+      await openAda();
+      const answer = await reconnect();
+      const second = new Subject<MessageResponse[]>();
+      page.messageApi.getMessagesByChatId.mockReturnValueOnce(second);
+      await edit(1, 'new');
+      const answers = [
+        () => sender(second)(theirs(1, 'new', { editedAt: '2026-01-01T10:00:00' })),
+        () => answer(theirs(1, 'old')),
+      ];
+      for (const send of editedFirst ? answers : answers.reverse()) {
+        await send();
+      }
+      expect(page.messages).toEqual(['new']);
     });
 
-    it('keeps the local audio of a voice message just sent, even when it was seen meanwhile', async () => {
-      const main = fixture.componentInstance as any;
-      URL.createObjectURL = vi.fn(() => 'blob:voice');
-      URL.revokeObjectURL = vi.fn();
-      open([]);
-      uploadMessage.mockReturnValue(of({ id: 5 }));
-      main.uploadRecordedVoice(new Blob(['voice']), 'chat-1');
-      await reconnect();
-      const sent = main.chatMessages()[0];
-      answer.next([{ ...sent, createdAt: '2026-01-01T10:00:00', state: 'SEEN' }]);
-      expect(main.chatMessages()[0].state).toBe('SEEN');
-      expect(main.localAudioUrl(main.chatMessages()[0])).toBe('blob:voice');
+    it('ignores the answer when another chat is open by then', async () => {
+      await openAda(theirs(1));
+      const answer = await reconnect();
+      await page.openChat('Alan Turing');
+      await answer(theirs(1), theirs(2));
+      expect(page.messages).toEqual([]);
     });
 
-    it('applies a pin changed while offline and shows no unread badge', async () => {
-      open([text(1)]);
-      await reconnect({ ...CHAT, pinnedMessageId: 1, unreadCount: 2 });
-      expect(fixture.componentInstance.pinnedMessageId()).toBe(1);
-      expect(fixture.componentInstance.chats()[0].unreadCount).toBe(0);
+    it('stays on the list when the answer arrives after going back on phones', async () => {
+      await openAda(theirs(1));
+      await page.resize(true);
+      const answer = await reconnect();
+      await page.browserBack();
+      await answer(theirs(1), theirs(2));
+      expect(page.find('.chat-panel')).toBeNull();
+    });
+
+    it('applies a pin changed while offline and shows no unread badge for the open chat', async () => {
+      await openAda(theirs(1));
+      page.chatApi.getChatsByRecipientId.mockReturnValueOnce(of([{ ...ADA, pinnedMessageId: 1, unreadCount: 2 }]));
+      await page.reconnect();
+      expect(pinned()).toBe('text 1');
+      expect(page.unread('Ada Lovelace')).toBe('');
+    });
+
+    it('keeps the unread badge of a chat that is not open, and its pin out of the open one', async () => {
+      await openAda(theirs(1));
+      await page.openChat('Alan Turing');
+      page.chatApi.getChatsByRecipientId.mockReturnValueOnce(of([{ ...ADA, pinnedMessageId: 1, unreadCount: 3 }, ALAN]));
+      await page.reconnect();
+      expect(page.unread('Ada Lovelace')).toBe('3');
+      expect(page.find('.pinned-banner')).toBeNull();
+      expect(page.openChatName).toBe('Alan Turing');
     });
 
     describe('while the chat list is still reloading', () => {
       let chats: Subject<ChatResponse[]>;
 
       beforeEach(async () => {
-        fixture.componentInstance.chats.set([CHAT]);
-        sockets[0].accept();
+        await open(theirs(1), theirs(2));
+        page.sockets[0].accept();
         chats = new Subject();
-        getChats.mockReturnValueOnce(chats);
-        sockets[0].drop();
-        await vi.advanceTimersByTimeAsync(5000);
-        sockets[1].accept();
-        (fixture.componentInstance as any).chatSelected(CHAT);
+        page.chatApi.getChatsByRecipientId.mockReturnValueOnce(chats);
+        await page.reconnect();
+        await page.openChat('Ada Lovelace');
       });
 
-      it('shows a pin missed while offline in a chat opened meanwhile', () => {
-        chats.next([{ ...CHAT, pinnedMessageId: 1 }]);
-        expect(fixture.componentInstance.pinnedMessageId()).toBe(1);
+      it('shows a pin missed while offline in a chat opened meanwhile', async () => {
+        chats.next([{ ...ADA, pinnedMessageId: 1 }]);
+        await page.settle();
+        expect(pinned()).toBe('text 1');
       });
 
-      it('keeps a pin that changed meanwhile', () => {
-        notify({ type: 'PIN', messageId: 2, pinnedMessageId: 2 });
-        chats.next([{ ...CHAT, pinnedMessageId: 1 }]);
-        expect(fixture.componentInstance.pinnedMessageId()).toBe(2);
-        expect(fixture.componentInstance.chats()[0].pinnedMessageId).toBe(2);
+      it('keeps a pin that changed meanwhile, also when the chat is opened again', async () => {
+        await page.receive({ type: 'PIN', chatId: 'chat-1', messageId: 2, pinnedMessageId: 2 });
+        chats.next([{ ...ADA, pinnedMessageId: 1 }, ALAN]);
+        await page.settle();
+        expect(pinned()).toBe('text 2');
+        await page.openChat('Alan Turing');
+        await page.openChat('Ada Lovelace');
+        expect(pinned()).toBe('text 2');
       });
-    });
-
-    it('reloads again when an edit arrives, whichever answer comes last', async () => {
-      open([]);
-      await reconnect();
-      const second = new Subject<MessageResponse[]>();
-      getMessages.mockReturnValueOnce(second);
-      notify({ type: 'EDIT', messageId: 1, content: 'new' });
-      answer.next([text(1, 'old')]);
-      second.next([{ ...text(1, 'new'), editedAt: '2026-01-01T10:00:00' }]);
-      expect(shown()).toEqual(['new']);
-    });
-
-    it('keeps the unread badge of a chat that is not open', async () => {
-      open([text(1)]);
-      fixture.componentInstance.selectedChat.set({});
-      await reconnect({ ...CHAT, pinnedMessageId: 1, unreadCount: 2 });
-      expect(fixture.componentInstance.pinnedMessageId()).toBeNull();
-      expect(fixture.componentInstance.chats()[0].unreadCount).toBe(2);
     });
   });
 });
