@@ -674,7 +674,7 @@ describe('ChatStore', () => {
 
     beforeEach(() => {
       onServer = [mine(1), mine(3, 'ok')];
-      messageApi.getMessagesByChatId.mockImplementation(({ chatId }) => of(chatId === 'chat-1' ? structuredClone(onServer) : []));
+      messageApi.getMessagesByChatId.mockImplementation(({ chatId }) => of(chatId === 'chat-1' ? structuredClone(onServer) : [theirs(21)]));
     });
 
     const leaveAndReturn = () => {

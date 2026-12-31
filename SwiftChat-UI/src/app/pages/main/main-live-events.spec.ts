@@ -1,4 +1,4 @@
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import { END, scrollUp } from './layout.testing';
 import { closePage, MainPage, openPage } from './main.testing';
@@ -237,6 +237,18 @@ describe('Main page: live events', () => {
       await page.send('on my way');
       expect(stream.scrollTop).toBe(END);
       expect(page.editor.value).toBe('draft');
+    });
+
+    it('leaves an open editor in view when a message arrives while a text of the user is being sent', async () => {
+      page.messageApi.saveMessage.mockReturnValueOnce(new Subject());
+      await page.choose('Edit', 'mine');
+      await page.send('on my way');
+      const stream = page.get('.message-stream');
+      scrollUp(stream);
+      const { scrollTop } = stream;
+      await page.receiveText('news', 55);
+      expect(page.messages).toEqual(['[editor]', 'theirs', 'news', 'on my way']);
+      expect(stream.scrollTop).toBe(scrollTop);
     });
 
     it('closes the editor when the message is edited elsewhere', async () => {
