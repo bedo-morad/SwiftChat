@@ -130,11 +130,12 @@ export class Composer {
     const length = box?.value.length ?? 0;
     const start = box?.selectionStart ?? 0;
     const end = box?.selectionEnd ?? 0;
+    const direction = box?.selectionDirection ?? undefined;
     this.drafts.putBack(chatId, unsent);
     this.showDraft();
     if (box && box === document.activeElement) {
       const shift = box.value.length - length;
-      box.setSelectionRange(start + shift, end + shift);
+      box.setSelectionRange(start + shift, end + shift, direction);
     }
   }
 

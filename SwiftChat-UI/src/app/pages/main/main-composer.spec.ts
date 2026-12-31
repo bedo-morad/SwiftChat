@@ -267,10 +267,22 @@ describe('Main page: composer', () => {
       await page.type('see you');
       const box = page.messageBox;
       box.focus();
-      box.setSelectionRange(0, 3);
+      box.setSelectionRange(0, 3, 'backward');
       await failNow();
       expect(box.value).toBe('on my way see you');
       expect(box.value.slice(box.selectionStart!, box.selectionEnd!)).toBe('see');
+      expect(box.selectionDirection).toBe('backward');
+    });
+
+    it('leaves the cursor alone when the user is not in the box', async () => {
+      const failNow = failLater();
+      await page.send('on my way');
+      page.chatRow('Ada Lovelace').focus();
+      const select = vi.spyOn(page.messageBox, 'setSelectionRange');
+      await failNow();
+      expect(page.messageBox.value).toBe('on my way');
+      expect(select).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(page.chatRow('Ada Lovelace'));
     });
 
     it('comes back together with those waiting behind it, in the same order and with one notice', async () => {
