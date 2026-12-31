@@ -16,7 +16,7 @@ import {PhoneNavigation} from './phone-navigation';
 import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './image-viewer/image-viewer';
-import {mergeMessages} from './merge-messages';
+import {mergeMessages} from '../../chat/merge-messages';
 import {StickToBottom} from './stick-to-bottom';
 import {imageDataUrl, imageTimeLabel, isSupportedImage} from '../../utils/image-attachment';
 import {

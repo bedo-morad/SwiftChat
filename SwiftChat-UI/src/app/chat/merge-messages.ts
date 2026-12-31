@@ -1,4 +1,4 @@
-import {MessageResponse} from '../../services/models/message-response';
+import {MessageResponse} from '../services/models/message-response';
 
 /**
  * Combines messages loaded from the server with what changed on screen while the
