@@ -1,5 +1,6 @@
 import { MessageResponse } from '../../services/models/message-response';
 import { mergeMessages } from './merge-messages';
+import { messageKey, ShownMessage } from './shown-message';
 
 const EARLIER = '2026-01-01T10:00:00.123456789';
 const LATER = '2026-01-01T10:05:00';
@@ -63,5 +64,23 @@ describe('mergeMessages', () => {
   it('keeps the object when only the precision of the edit time differs', () => {
     const shown = message(1, { editedAt: EARLIER });
     expect(mergeMessages([shown], [shown], [message(1, { editedAt: '2026-01-01T10:00:00.123457' })], none)[0]).toBe(shown);
+  });
+
+  describe('with a text on its way to the server', () => {
+    const sending: ShownMessage = { key: 'text-1', senderId: 'me', type: 'TEXT', content: 'hello' };
+    const own = (id: number, content: string) => message(id, { senderId: 'me', content });
+    const keysOf = (current: MessageResponse[], loaded: MessageResponse[]) =>
+      mergeMessages(current, current, loaded, none, sending).map(messageKey);
+
+    it('gives its key to the message that the server made of it, also when others came after it', () => {
+      expect(keysOf([own(1, 'hello')], [own(1, 'hello'), own(2, 'hello'), message(3)])).toEqual([1, 'text-1', 3]);
+    });
+
+    it('gives its key to no other message', () => {
+      expect(keysOf([], [own(1, 'other')])).toEqual([1]);
+      expect(keysOf([], [message(1, { senderId: 'ada', content: 'hello' })])).toEqual([1]);
+      expect(keysOf([own(1, 'hello')], [own(1, 'hello')])).toEqual([1]);
+      expect(keysOf([], [own(1, 'hello'), own(2, 'newer')])).toEqual([1, 2]);
+    });
   });
 });
