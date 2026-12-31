@@ -409,6 +409,7 @@ export class Main implements OnInit, OnDestroy {
   protected confirmDelete(): void {
     const messageId = this.deleteCandidateId();
     if (messageId != null) {
+      this.deleteCandidateId.set(null);
       this.store.deleteMessage(messageId);
     }
   }
