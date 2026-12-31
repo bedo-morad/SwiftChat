@@ -15,8 +15,8 @@ import {VoiceBubble} from './voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './image-viewer/image-viewer';
 import {StickToBottom} from './stick-to-bottom';
 import {imageDataUrl, imageTimeLabel} from '../../utils/image-attachment';
-import {formatRecordingTimer} from '../../utils/format-recording-timer';
 import {VoiceRecorder} from './composer/voice-recorder';
+import {VoiceRecorderBar} from './composer/voice-recorder-bar/voice-recorder-bar';
 
 // Names of the phone screens that can cover the chat list, see openScreens.
 const CONTACTS_SCREEN = 'contacts';
@@ -31,6 +31,7 @@ const DIALOG_SCREEN = 'dialog';
     PickerComponent,
     FormsModule,
     VoiceBubble,
+    VoiceRecorderBar,
     ImageViewer,
     StickToBottom
   ],
@@ -82,7 +83,6 @@ export class Main implements OnInit, OnDestroy {
   // the message menu (or any other unrelated change) must not move the stream.
   private lastAutoScrollKey = '';
   private highlightTimer: ReturnType<typeof setTimeout> | null = null;
-  readonly recordingBars: number[] = Array.from({length: 36}, (_, i) => 8 + ((i * 5 + 3) % 13));
   private recordedFor: ChatResponse | undefined;
   messageContent = ''
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
@@ -423,8 +423,6 @@ export class Main implements OnInit, OnDestroy {
       this.store.sendImage(file);
     }
   }
-
-  protected readonly formatRecordingTimer = formatRecordingTimer;
 
   protected async startRecording(): Promise<void> {
     this.recordedFor = this.store.openChat();
