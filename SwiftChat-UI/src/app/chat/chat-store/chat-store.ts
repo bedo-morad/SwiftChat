@@ -56,8 +56,8 @@ export class ChatStore implements OnDestroy {
   /** Tells the user that the chats could not be loaded. Kept when a silent request replaces the one it was for. */
   private onChatsError: (() => void) | undefined;
 
-  /** Messages on their way to the server, and whether someone saw their chat meanwhile. */
-  private readonly runningSends = new Set<{readonly chatId: string | undefined; chatSeen: boolean}>();
+  /** By chat id: how many messages are on their way to the server, and whether the chat was seen meanwhile. */
+  private readonly runningSends = new Map<string, {count: number; chatSeen: boolean}>();
 
   /** Loads the chats and follows the live events. Call it once. */
   start(): void {
@@ -308,8 +308,9 @@ export class ChatStore implements OnDestroy {
   }
 
   private applySeenEvent({chatId}: SeenEvent): void {
-    for (const send of this.runningSends) {
-      send.chatSeen ||= send.chatId === chatId;
+    const sends = this.runningSends.get(chatId);
+    if (sends) {
+      sends.chatSeen = true;
     }
     if (chatId === this.openChatId()) {
       this.conversation.markSeen();
@@ -349,22 +350,37 @@ export class ChatStore implements OnDestroy {
   }
 
   /** Shows the message once it is sent. A chat that was left meanwhile only gets the new preview. */
-  private showWhenSent({id: chatId}: ChatResponse, sending: Observable<MessageResponse>, audio?: Blob): Observable<MessageResponse> {
-    const send = {chatId, chatSeen: false};
-    this.runningSends.add(send);
+  private showWhenSent({id}: ChatResponse, sending: Observable<MessageResponse>, audio?: Blob): Observable<MessageResponse> {
+    const chatId = id!;
+    this.sendStarted(chatId);
     return sending.pipe(
       take(1),
       tap(message => {
         this.loadedChats.update(chatId, {lastMessage: message.content, lastMessageTime: message.createdAt});
-        if (chatId && chatId === this.openChatId()) {
+        if (chatId === this.openChatId()) {
           this.conversation.append(message, audio);
-          if (send.chatSeen) {
-            // It may have been this message or only an earlier one. The server knows.
-            this.loadMessages(chatId);
-          }
         }
       }),
-      finalize(() => this.runningSends.delete(send)),
+      finalize(() => this.sendFinished(chatId)),
     );
+  }
+
+  private sendStarted(chatId: string): void {
+    const sends = this.runningSends.get(chatId) ?? {count: 0, chatSeen: false};
+    sends.count++;
+    this.runningSends.set(chatId, sends);
+  }
+
+  private sendFinished(chatId: string): void {
+    const sends = this.runningSends.get(chatId)!;
+    sends.count--;
+    if (sends.count > 0) {
+      return;
+    }
+    this.runningSends.delete(chatId);
+    if (sends.chatSeen && chatId === this.openChatId()) {
+      // Seen may be the messages just sent or only earlier ones. The server knows.
+      this.loadMessages(chatId);
+    }
   }
 }

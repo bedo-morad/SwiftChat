@@ -476,6 +476,25 @@ describe('ChatStore', () => {
       expect(store.messages().map(({ state }) => state)).toEqual(['SEEN', 'SENT']);
     });
 
+    it.each(['is answered', 'fails'])('loads the messages once for several, when the last one %s', async last => {
+      const answers = Array.from({ length: 5 }, () => hold<MessageResponse>(messageApi.saveMessage));
+      const sent = answers.map((_, index) => store.sendText(`text ${80 + index}`));
+      seen();
+      serverHas(...answers.map((_, index) => mine(80 + index, undefined, { state: 'SEEN' })));
+      messageApi.getMessagesByChatId.mockClear();
+      answers.slice(0, 4).forEach((answer, index) => answer.next({ id: 80 + index }));
+      expect(messageApi.getMessagesByChatId).not.toHaveBeenCalled();
+
+      if (last === 'fails') {
+        answers[4].error(new Error('fail'));
+      } else {
+        answers[4].next({ id: 84 });
+      }
+      await Promise.all(sent);
+      expect(messageApi.getMessagesByChatId).toHaveBeenCalledOnce();
+      expect(store.messages().every(({ state }) => state === 'SEEN')).toBe(true);
+    });
+
     it('loads nothing when no one saw it, when another chat was seen or when it was seen before sending', async () => {
       seen();
       const answer = hold<MessageResponse>(messageApi.saveMessage);
