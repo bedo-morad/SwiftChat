@@ -16,12 +16,12 @@ export class Conversation {
   private readonly hiddenIds = new Set<number>();
 
   /** Object URLs of voice messages sent from here, by message id. */
-  private readonly localAudioUrls = new Map<number, string>();
+  private readonly localAudioUrls = signal<ReadonlyMap<number, string>>(new Map());
 
   clear(): void {
     this.list.set([]);
-    this.localAudioUrls.forEach(url => URL.revokeObjectURL(url));
-    this.localAudioUrls.clear();
+    this.localAudioUrls().forEach(url => URL.revokeObjectURL(url));
+    this.localAudioUrls.set(new Map());
   }
 
   has(messageId: number): boolean {
@@ -44,7 +44,8 @@ export class Conversation {
       this.list.update(messages => [...messages, message]);
     }
     if (audio && message.id != null) {
-      this.localAudioUrls.set(message.id, URL.createObjectURL(audio));
+      const url = URL.createObjectURL(audio);
+      this.localAudioUrls.update(urls => new Map(urls).set(message.id!, url));
     }
   }
 
@@ -88,7 +89,7 @@ export class Conversation {
   }
 
   localAudioUrl(message: MessageResponse): string | null {
-    return this.localAudioUrls.get(message.id!) ?? null;
+    return this.localAudioUrls().get(message.id!) ?? null;
   }
 
   private drop(messageId: number): void {
