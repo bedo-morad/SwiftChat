@@ -15,12 +15,13 @@ export class Conversation {
   /** Removed from the screen, but not yet confirmed by the server. */
   private readonly hiddenIds = new Set<number>();
 
-  private localAudioUrls = new WeakMap<MessageResponse, string>();
-  private readonly localAudioObjectUrls = new Set<string>();
+  /** Object URLs of voice messages sent from here, by message id. */
+  private readonly localAudioUrls = new Map<number, string>();
 
   clear(): void {
     this.list.set([]);
-    this.releaseAudio();
+    this.localAudioUrls.forEach(url => URL.revokeObjectURL(url));
+    this.localAudioUrls.clear();
   }
 
   has(messageId: number): boolean {
@@ -29,10 +30,8 @@ export class Conversation {
 
   /** @param before the messages when the request for `loaded` started */
   merge(before: MessageResponse[], loaded: MessageResponse[]): void {
-    const current = this.list();
-    const merged = mergeMessages(before, current, loaded, new Set([...this.deletedIds, ...this.hiddenIds]));
-    this.keepLocalAudio(current, merged);
-    this.list.set(merged);
+    const goneIds = new Set([...this.deletedIds, ...this.hiddenIds]);
+    this.list.update(current => mergeMessages(before, current, loaded, goneIds));
   }
 
   /**
@@ -44,10 +43,8 @@ export class Conversation {
     if (message.id == null || !this.has(message.id)) {
       this.list.update(messages => [...messages, message]);
     }
-    if (audio) {
-      const url = URL.createObjectURL(audio);
-      this.localAudioObjectUrls.add(url);
-      this.localAudioUrls.set(message, url);
+    if (audio && message.id != null) {
+      this.localAudioUrls.set(message.id, URL.createObjectURL(audio));
     }
   }
 
@@ -91,23 +88,7 @@ export class Conversation {
   }
 
   localAudioUrl(message: MessageResponse): string | null {
-    return this.localAudioUrls.get(message) ?? null;
-  }
-
-  releaseAudio(): void {
-    this.localAudioObjectUrls.forEach(url => URL.revokeObjectURL(url));
-    this.localAudioObjectUrls.clear();
-    this.localAudioUrls = new WeakMap();
-  }
-
-  private keepLocalAudio(from: MessageResponse[], to: MessageResponse[]): void {
-    for (const message of from) {
-      const url = this.localAudioUrls.get(message);
-      const replacement = url && to.find(candidate => candidate.id === message.id);
-      if (replacement) {
-        this.localAudioUrls.set(replacement, url);
-      }
-    }
+    return this.localAudioUrls.get(message.id!) ?? null;
   }
 
   private drop(messageId: number): void {

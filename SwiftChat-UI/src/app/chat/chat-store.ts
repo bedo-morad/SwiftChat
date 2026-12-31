@@ -66,9 +66,7 @@ export class ChatStore implements OnDestroy {
   open(chat: ChatResponse): void {
     const chatId = chat.id!;
     this.editingId.set(null);
-    if (chatId === this.openChatId()) {
-      this.conversation.releaseAudio();
-    } else {
+    if (chatId !== this.openChatId()) {
       this.conversation.clear();
     }
     this.chatList.open(chat);

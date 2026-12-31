@@ -2,8 +2,7 @@ import {MessageResponse} from '../services/models/message-response';
 
 /**
  * Combines messages loaded from the server with what changed on screen while the
- * request was running. Unchanged messages keep their object, because the audio of a
- * voice message just sent is looked up by it.
+ * request was running. Unchanged messages keep their object, so they are not rendered again.
  *
  * @param before the list on screen when the request started
  * @param current the list on screen now

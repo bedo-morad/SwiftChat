@@ -255,6 +255,18 @@ describe('ChatStore', () => {
     expect(ids()).toEqual([1, 2, 3, 77]);
   });
 
+  it('plays a sent voice message from its recording, also when a reload listed it before the answer', () => {
+    store.open(ADA);
+    const answer = hold<MessageResponse>(messageApi.uploadMessage);
+    store.sendVoice(store.openChat()!, new Blob(['audio']));
+    const voice = mine(78, 'Voice message', { type: 'AUDIO' });
+    messageApi.getMessagesByChatId.mockReturnValueOnce(of([voice]));
+    reconnected.next();
+    answer.next({ id: 78 });
+    expect(ids().filter(id => id === 78)).toHaveLength(1);
+    expect(store.localAudioUrl(store.messages().at(-1)!)).toBe('blob:1');
+  });
+
   describe('after it is destroyed', () => {
     it('ignores answers to loads', () => {
       const chats = hold(chatApi.getChatsByRecipientId);
