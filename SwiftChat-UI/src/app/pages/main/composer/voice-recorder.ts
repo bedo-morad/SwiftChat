@@ -91,19 +91,18 @@ export class VoiceRecorder implements OnDestroy {
     }
   }
 
-  /** Stops, and returns what was recorded. Null when there is nothing or it was cancelled meanwhile. */
+  /**
+   * Stops, and returns what was recorded, or null when nothing was. The recorder is free at
+   * once, so neither `cancel` nor a new recording gets in the way of this one any more.
+   */
   async finish(): Promise<Blob | null> {
     const recording = this.recording;
+    this.reset();
     if (!recording) {
       return null;
     }
     stop(recording);
-    const audio = await recording.audio;
-    if (this.recording !== recording) {
-      return null;
-    }
-    this.reset();
-    return audio;
+    return recording.audio;
   }
 
   /** Stops and drops what was recorded, also when the user is still being asked for permission. */

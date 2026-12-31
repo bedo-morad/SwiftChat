@@ -127,6 +127,15 @@ describe('Main page: voice recording', () => {
     expect(page.microphone.isOn).toBe(false);
   });
 
+  it('is sent once when Send is pressed twice', async () => {
+    await record();
+    const send = page.button('Send voice message');
+    send.click();
+    send.click();
+    await page.settle();
+    expect(await uploads()).toHaveLength(1);
+  });
+
   it('sends nothing after Cancel and turns the microphone off', async () => {
     await record();
     await page.settle(1000);
@@ -246,6 +255,18 @@ describe('Main page: voice recording', () => {
       expect(page.microphone.getUserMedia).toHaveBeenCalledOnce();
       expect(isRecording()).toBe(false);
       expect(page.microphone.isOn).toBe(false);
+    });
+
+    it('still goes to its own chat when it was sent, but the recorder has not stopped yet', async () => {
+      await record();
+      page.button('Send voice message').click();
+      page.chatRow('Alan Turing').click();
+      await page.settle();
+      expect(await uploads()).toEqual([{ chatId: 'chat-1', messageType: 'AUDIO', audio: '1end' }]);
+      expect(page.microphone.isOn).toBe(false);
+      expect(page.openChatName).toBe('Alan Turing');
+      expect(page.messages).toEqual([]);
+      expect(page.preview('Ada Lovelace')).toBe('Voice message');
     });
 
     it('still goes to its own chat when it was sent just before', async () => {

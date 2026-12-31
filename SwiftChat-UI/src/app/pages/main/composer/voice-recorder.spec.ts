@@ -1,4 +1,95 @@
-import { selectRecorderMimeType } from './voice-recorder';
+import { TestBed } from '@angular/core/testing';
+
+import { ToastService } from '../../../utils/toast/toast-service';
+import { FakeMicrophone, stubVoiceApis } from '../voice.testing';
+import { selectRecorderMimeType, VoiceRecorder } from './voice-recorder';
+
+/** Races and the microphone. What a user sees is covered by the recording spec of the main page. */
+describe('VoiceRecorder', () => {
+  let recorder: VoiceRecorder;
+  let microphone: FakeMicrophone;
+  const toast = vi.fn<ToastService['error']>();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    microphone = new FakeMicrophone();
+    stubVoiceApis(microphone);
+    toast.mockReset();
+    TestBed.configureTestingModule({
+      providers: [VoiceRecorder, { provide: ToastService, useValue: { error: toast } }],
+    });
+    recorder = TestBed.inject(VoiceRecorder);
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** Destroys the recorder, as leaving the chat on a phone or closing the page does. */
+  const destroy = () => TestBed.resetTestingModule();
+  /** Lets the browser hand over the last audio. */
+  async function textOf(audio: Promise<Blob | null>): Promise<string | undefined> {
+    await vi.advanceTimersByTimeAsync(0);
+    return (await audio)?.text();
+  }
+
+  it.each([
+    ['is cancelled', () => recorder.cancel()],
+    ['is destroyed', destroy],
+    ['records again', () => recorder.start()],
+  ])('still returns a finished recording when it %s before the browser has stopped', async (_, action) => {
+    await recorder.start();
+    const audio = recorder.finish();
+    expect(recorder.state()).toBe('idle');
+    await action();
+    expect(await textOf(audio)).toBe('1end');
+  });
+
+  it('returns a recording once', async () => {
+    await recorder.start();
+    const audio = [recorder.finish(), recorder.finish()];
+    expect(await Promise.all(audio.map(textOf))).toEqual(['1end', undefined]);
+    expect(await recorder.finish()).toBeNull();
+  });
+
+  it('has the microphone off as soon as it is cancelled, and in the end after it finished', async () => {
+    await recorder.start();
+    recorder.cancel();
+    expect(microphone.isOn).toBe(false);
+    await recorder.start();
+    await textOf(recorder.finish());
+    expect(microphone.isOn).toBe(false);
+  });
+
+  it('returns the whole recording when it is finished right at the limit', async () => {
+    await recorder.start();
+    vi.advanceTimersByTime(30 * 60 * 1000 - 1);
+    expect(recorder.state()).toBe('recording');
+    let audio!: Promise<Blob | null>;
+    // Told when the recorder was asked to stop, but the browser has not done so yet.
+    toast.mockImplementationOnce(() => { audio = recorder.finish(); });
+    vi.advanceTimersByTime(250);
+    expect(await textOf(audio)).toMatch(/^1\.+end$/);
+    expect(recorder.state()).toBe('idle');
+  });
+
+  it.each([
+    ['cancelled', () => recorder.cancel()],
+    ['destroyed', destroy],
+  ])('turns the microphone off again when the permission comes after it was %s', async (_, action) => {
+    const allow = microphone.askFirst();
+    const started = recorder.start();
+    action();
+    allow();
+    expect(await started).toBe(false);
+    expect(microphone.getUserMedia).toHaveBeenCalledOnce();
+    expect(microphone.isOn).toBe(false);
+    expect(recorder.state()).toBe('idle');
+  });
+});
 
 describe('selectRecorderMimeType', () => {
   it('returns the first supported candidate in probe order', () => {

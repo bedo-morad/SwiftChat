@@ -234,6 +234,16 @@ describe('Main page on phones', () => {
     expect(page.find('.recording-bar')).toBeNull();
   });
 
+  it('still sends a voice message when leaving before the recorder has stopped', async () => {
+    await open('Ada Lovelace');
+    await page.click('Record a voice message');
+    page.button('Send voice message').click();
+    await goBack();
+    expect(page.messageApi.uploadMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ chatId: 'chat-1' }));
+    expect(page.microphone.isOn).toBe(false);
+    expect(page.preview('Ada Lovelace')).toBe('Voice message');
+  });
+
   it('releases the local copy of a sent voice message when leaving', async () => {
     await open('Ada Lovelace');
     await page.click('Record a voice message');
