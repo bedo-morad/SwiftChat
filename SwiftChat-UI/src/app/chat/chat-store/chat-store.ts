@@ -17,6 +17,14 @@ import {SeenMarker} from './seen-marker';
 import {ShownMessage} from './shown-message';
 import {TextQueue} from './text-queue';
 
+interface RunningSends {
+  count: number;
+  /** The chat was seen meanwhile. */
+  chatSeen: boolean;
+  /** The newest message of the chat that was known when the request for the current text started. */
+  newestId?: number;
+}
+
 /**
  * The chats, the open chat and its messages. Everything that changes them goes through
  * here: requests, their answers and live events. It knows nothing about the page, which
@@ -72,8 +80,8 @@ export class ChatStore implements OnDestroy {
   /** How often the server has marked received messages of an open chat as seen. */
   private timesSeen = 0;
 
-  /** By chat id: how many messages are on their way to the server, and whether the chat was seen meanwhile. */
-  private readonly runningSends = new Map<string, {count: number; chatSeen: boolean}>();
+  /** By chat id, only while messages are on their way to the server. */
+  private readonly runningSends = new Map<string, RunningSends>();
 
   /** Loads the chats and follows the live events. Call it once. */
   start(): void {
@@ -213,12 +221,18 @@ export class ChatStore implements OnDestroy {
       return [content];
     }
     // Texts that wait count as well, so that the messages are not loaded again after each one.
-    this.sendStarted(chat.id!);
+    const sends = this.sendStarted(chat.id!);
     try {
       const newText = {...this.messageSender.unsentText(chat, content), key: `text-${++this.textCount}`};
       const unsent = await this.textQueue.add(chat.id!, newText, async text => {
-        const sent = this.showWhenSent(chat, this.messageSender.text(chat, text));
-        return await firstValueFrom(sent, {defaultValue: null}) !== null;
+        if (this.openChatId() === chat.id) {
+          sends.newestId = this.conversation.messages().at(-1)?.id ?? sends.newestId;
+        }
+        const sending = this.showWhenSent(chat, this.messageSender.text(chat, text));
+        const sent = await firstValueFrom(sending, {defaultValue: null});
+        // For the next text, whose request can start after the chat was left.
+        sends.newestId = sent?.id ?? sends.newestId;
+        return sent !== null;
       });
       return unsent.map(text => text.content!);
     } finally {
@@ -274,7 +288,8 @@ export class ChatStore implements OnDestroy {
     this.messageService.getMessagesByChatId({chatId}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: loaded => {
         if (isOpen()) {
-          this.conversation.merge(before, loaded, this.textQueue.texts(chatId)[0]);
+          const sending = this.textQueue.texts(chatId)[0];
+          this.conversation.merge(before, loaded, sending, this.runningSends.get(chatId)?.newestId);
           if (this.timesSeen !== timesSeen) {
             // The server may have read the messages just before it marked them.
             this.conversation.markSeenBy(this.keycloakService.userId);
@@ -402,10 +417,11 @@ export class ChatStore implements OnDestroy {
     );
   }
 
-  private sendStarted(chatId: string): void {
+  private sendStarted(chatId: string): RunningSends {
     const sends = this.runningSends.get(chatId) ?? {count: 0, chatSeen: false};
     sends.count++;
     this.runningSends.set(chatId, sends);
+    return sends;
   }
 
   private sendFinished(chatId: string): void {

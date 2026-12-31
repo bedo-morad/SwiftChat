@@ -8,19 +8,21 @@ import {ShownMessage} from './shown-message';
  * @param before the list on screen when the request started
  * @param current the list on screen now
  * @param sending the text on its way to the server, which may already have it. It is not in the lists.
+ * @param newestId the newest message known when its request started. Without one, it is not looked for.
  */
 export function mergeMessages(
   before: ShownMessage[],
   current: ShownMessage[],
   loaded: MessageResponse[],
   deletedIds: ReadonlySet<number>,
-  sending?: ShownMessage
+  sending?: ShownMessage,
+  newestId?: number
 ): ShownMessage[] {
   const beforeIds = new Set(before.map(message => message.id));
   const currentById = new Map(current.map(message => [message.id, message]));
   const loadedIds = new Set(loaded.map(message => message.id));
 
-  const arrived = sending && findArrived(sending, loaded);
+  const arrived = sending && newestId !== undefined ? findArrived(sending, newestId, loaded) : undefined;
 
   const merged = loaded.filter(message => !deletedIds.has(message.id!)).map(message => {
     const shown = currentById.get(message.id);
@@ -43,9 +45,10 @@ export function mergeMessages(
  * Finds a text whose answer has not come yet among the loaded messages. Only the newest message of
  * the user can be it. If that is an older one with the same words, the answer adds the text after all.
  */
-function findArrived(text: ShownMessage, loaded: MessageResponse[]): MessageResponse | undefined {
+function findArrived(text: ShownMessage, newestId: number, loaded: MessageResponse[]): MessageResponse | undefined {
   const newest = loaded.filter(message => message.senderId === text.senderId).at(-1);
-  return newest?.type === 'TEXT' && newest.content === text.content ? newest : undefined;
+  const isArrived = newest?.type === 'TEXT' && newest.content === text.content && newest.id! > newestId;
+  return isArrived ? newest : undefined;
 }
 
 /** Parsed, because the same time can have fewer digits once it comes from the database. */

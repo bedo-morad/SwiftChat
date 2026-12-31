@@ -32,10 +32,11 @@ export class Conversation {
   /**
    * @param before the messages when the request for `loaded` started
    * @param sending the text of this chat that is on its way to the server
+   * @param newestId the newest message of this chat that was known when the request for `sending` started
    */
-  merge(before: ShownMessage[], loaded: MessageResponse[], sending?: ShownMessage): void {
+  merge(before: ShownMessage[], loaded: MessageResponse[], sending?: ShownMessage, newestId?: number): void {
     const goneIds = new Set([...this.deletedIds, ...this.hiddenIds]);
-    this.list.update(current => mergeMessages(before, current, loaded, goneIds, sending));
+    this.list.update(current => mergeMessages(before, current, loaded, goneIds, sending, newestId));
   }
 
   /**

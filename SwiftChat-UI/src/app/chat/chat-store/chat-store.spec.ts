@@ -639,6 +639,72 @@ describe('ChatStore', () => {
     });
   });
 
+  describe('a text with the same words as an older one, while it is on its way', () => {
+    let onServer: MessageResponse[];
+
+    beforeEach(() => {
+      onServer = [mine(1), mine(3, 'ok')];
+      messageApi.getMessagesByChatId.mockImplementation(({ chatId }) => of(chatId === 'chat-1' ? structuredClone(onServer) : []));
+    });
+
+    const leaveAndReturn = () => {
+      store.open(ALAN);
+      store.open(ADA);
+    };
+    const send = (text: string) => {
+      const answer = hold<MessageResponse>(messageApi.saveMessage);
+      void store.sendText(text);
+      return async (id: number) => {
+        answer.next({ id });
+        await vi.advanceTimersByTimeAsync(0);
+      };
+    };
+    const keys = () => store.messages().map(messageKey);
+
+    it('stays when its chat is left and opened again, also after another load', async () => {
+      store.open(ADA);
+      const answer = send('ok');
+      const key = keys().at(-1);
+      leaveAndReturn();
+      expect(ids()).toEqual([1, 3, undefined]);
+      reconnected.next();
+      expect(keys()).toEqual([1, 3, key]);
+      await answer(77);
+      expect(ids()).toEqual([1, 3, 77]);
+      expect(keys()).toEqual([1, 3, key]);
+    });
+
+    it('stays when it was sent before the messages were loaded', () => {
+      const messages = hold<MessageResponse[]>(messageApi.getMessagesByChatId);
+      store.open(ADA);
+      send('ok');
+      messages.next(onServer);
+      expect(ids()).toEqual([1, 3, undefined]);
+    });
+
+    it('stays when the older one was sent just before it, and answered while another chat was open', async () => {
+      store.open(ADA);
+      const answer = send('hi');
+      send('hi');
+      store.open(ALAN);
+      await answer(77);
+      onServer.push(mine(77, 'hi'));
+      store.open(ADA);
+      expect(ids()).toEqual([1, 3, 77, undefined]);
+      expect(new Set(keys()).size).toBe(4);
+    });
+
+    it('is still found when the server has it', () => {
+      store.open(ADA);
+      send('ok');
+      const key = keys().at(-1);
+      onServer.push(mine(77, 'ok'));
+      leaveAndReturn();
+      expect(ids()).toEqual([1, 3, 77]);
+      expect(keys().at(-1)).toBe(key);
+    });
+  });
+
   describe('when a message is seen before the answer to sending it', () => {
     const GIF = new File(['GIF89a'], 'photo.gif', { type: 'image/gif' });
     const seen = (chatId = 'chat-1') => receive({ type: 'SEEN', chatId });
