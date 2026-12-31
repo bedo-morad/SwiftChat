@@ -4,36 +4,29 @@ import {ChatResponse} from '../../services/models/chat-response';
 import {KeycloakService} from '../../utils/keycloak/keycloak-service';
 import {MessageResponse} from '../../services/models/message-response';
 import {DatePipe} from '@angular/common';
-import {PickerComponent} from '@ctrl/ngx-emoji-mart';
 import {FormsModule} from '@angular/forms';
-import {EmojiData} from '@ctrl/ngx-emoji-mart/ngx-emoji';
 import {ChatSocket} from '../../chat/chat-socket';
 import {ChatStore} from '../../chat/chat-store/chat-store';
 import {TypingTracker} from '../../chat/typing-tracker';
 import {PhoneNavigation} from './phone-navigation';
-import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './image-viewer/image-viewer';
 import {StickToBottom} from './stick-to-bottom';
 import {imageDataUrl, imageTimeLabel} from '../../utils/image-attachment';
-import {
-  formatRecordingTimer as formatRecordingTimerUtil,
-  selectRecorderMimeType
-} from '../../utils/voice-recorder';
+import {Composer} from './composer/composer';
+import {Drafts} from './composer/drafts';
 
 // Names of the phone screens that can cover the chat list, see openScreens.
 const CONTACTS_SCREEN = 'contacts';
 const CHAT_SCREEN = 'chat:';
 const DIALOG_SCREEN = 'dialog';
-const RECORDING_LIMIT_MS = 30 * 60 * 1000;
-const RECORDING_TICK_MS = 250;
 
 @Component({
   selector: 'app-main',
   imports: [
     ChatList,
+    Composer,
     DatePipe,
-    PickerComponent,
     FormsModule,
     VoiceBubble,
     ImageViewer,
@@ -41,7 +34,7 @@ const RECORDING_TICK_MS = 250;
   ],
   templateUrl: './main.html',
   styleUrls: ['./main.scss', './message-actions.scss', './main-phone.scss'],
-  providers: [PhoneNavigation, ChatSocket, ChatStore, TypingTracker],
+  providers: [PhoneNavigation, ChatSocket, ChatStore, TypingTracker, Drafts],
 })
 export class Main implements OnInit, OnDestroy {
 
@@ -50,9 +43,7 @@ export class Main implements OnInit, OnDestroy {
   protected readonly phone = inject(PhoneNavigation);
   private readonly injector = inject(Injector);
   private readonly keycloakService = inject(KeycloakService);
-  private readonly toast = inject(ToastService);
 
-  showEmojis = signal(false);
   menuAbove = signal(false);
   // These point at a message, and close once it leaves the conversation.
   private readonly openMenuMessageId = this.whileListed();
@@ -87,21 +78,6 @@ export class Main implements OnInit, OnDestroy {
   // the message menu (or any other unrelated change) must not move the stream.
   private lastAutoScrollKey = '';
   private highlightTimer: ReturnType<typeof setTimeout> | null = null;
-  recordingState = signal<'idle' | 'recording' | 'paused' | 'limit'>('idle');
-  recordingElapsedMs = signal(0);
-  readonly recordingBars: number[] = Array.from({length: 36}, (_, i) => 8 + ((i * 5 + 3) % 13));
-  private recordGeneration = 0;
-  private mediaRecorder: MediaRecorder | null = null;
-  private mediaStream: MediaStream | null = null;
-  private recordedChunks: BlobPart[] = [];
-  private recorderMimeType = '';
-  private accumulatedMs = 0;
-  private segmentStartedAt = 0;
-  private recordingInterval: ReturnType<typeof setInterval> | null = null;
-  private sendOnStop = false;
-  private recordedBlob: Blob | null = null;
-  private recordedFor: ChatResponse | undefined;
-  messageContent = ''
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
   @ViewChild(StickToBottom) private stickToBottom?: StickToBottom;
   @ViewChild('deleteCancelButton') deleteCancelButton?: ElementRef<HTMLButtonElement>;
@@ -152,8 +128,6 @@ export class Main implements OnInit, OnDestroy {
     if (this.highlightTimer) {
       clearTimeout(this.highlightTimer);
     }
-    this.recordGeneration++;
-    this.cancelRecording();
   }
 
   ngOnInit(): void {
@@ -170,7 +144,6 @@ export class Main implements OnInit, OnDestroy {
 
   protected chatSelected(chatResponse: ChatResponse) {
     this.closeEditor();
-    this.cancelRecording();
     if (chatResponse.id !== this.store.openChatId()) {
       this.suppressScrollUntil = 0;
     }
@@ -190,11 +163,9 @@ export class Main implements OnInit, OnDestroy {
   protected closeChat(): void {
     const chatId = this.store.openChatId();
     this.closeEditor();
-    this.cancelRecording();
     this.closeMessageMenu();
     this.cancelDelete();
     this.openImageId.set(null);
-    this.showEmojis.set(false);
     this.highlightedMessageId.set(null);
     this.store.close();
     afterNextRender(() => this.chatList().focusChat(chatId), {injector: this.injector});
@@ -434,281 +405,12 @@ export class Main implements OnInit, OnDestroy {
 
   protected readonly imageDataUrl = imageDataUrl;
 
-  protected uploadMedia(target: EventTarget | null) {
-    const file = this.extractFileFromTarget(target);
-    if (file) {
-      // Without this, picking the same file again would not fire a change event.
-      (target as HTMLInputElement).value = '';
-      this.store.sendImage(file);
-    }
-  }
-
-  protected formatRecordingTimer(ms: number): string {
-    return formatRecordingTimerUtil(ms);
-  }
-
-  protected async startRecording(): Promise<void> {
-    if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      this.toast.error('Voice messages are not supported in this browser');
-      return;
-    }
-    const mimeType = selectRecorderMimeType(MediaRecorder.isTypeSupported.bind(MediaRecorder));
-    if (!mimeType) {
-      this.toast.error('Voice messages are not supported in this browser');
-      return;
-    }
-    let stream: MediaStream;
-    const generation = ++this.recordGeneration;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1}});
-    } catch {
-      this.toast.error('Microphone access is required to record voice messages');
-      return;
-    }
-    if (generation !== this.recordGeneration) {
-      stream.getTracks().forEach(track => track.stop());
-      return;
-    }
-    this.recordedChunks = [];
-    this.recorderMimeType = mimeType;
-    this.accumulatedMs = 0;
-    this.recordedBlob = null;
-    this.sendOnStop = false;
-    this.recordedFor = this.store.openChat();
-    this.mediaStream = stream;
-    let recorder: MediaRecorder;
-    try {
-      recorder = new MediaRecorder(stream, {mimeType, audioBitsPerSecond: 64000});
-    } catch {
-      stream.getTracks().forEach(track => track.stop());
-      this.mediaStream = null;
-      this.toast.error('Voice messages are not supported in this browser');
-      return;
-    }
-    this.mediaRecorder = recorder;
-    recorder.ondataavailable = (event) => {
-      if (event.data && event.data.size > 0) {
-        this.recordedChunks.push(event.data);
-      }
-    };
-    recorder.onstop = () => this.handleRecorderStop(recorder);
-    try {
-      recorder.start(RECORDING_TICK_MS);
-    } catch {
-      stream.getTracks().forEach(track => track.stop());
-      this.mediaStream = null;
-      this.mediaRecorder = null;
-      this.toast.error('Voice messages are not supported in this browser');
-      return;
-    }
-    this.segmentStartedAt = Date.now();
-    this.recordingState.set('recording');
-    this.recordingElapsedMs.set(0);
-    this.showEmojis.set(false);
-    this.startRecordingTimer();
-  }
-
-  protected togglePauseResume(): void {
-    const state = this.recordingState();
-    if (state === 'recording') {
-      this.accumulatedMs += Date.now() - this.segmentStartedAt;
-      this.recordingElapsedMs.set(this.accumulatedMs);
-      try {
-        this.mediaRecorder?.pause();
-      } catch {
-        // The recorder may already be inactive.
-      }
-      this.recordingState.set('paused');
-    } else if (state === 'paused') {
-      this.segmentStartedAt = Date.now();
-      try {
-        this.mediaRecorder?.resume();
-      } catch {
-        // The recorder may already be inactive.
-      }
-      this.recordingState.set('recording');
-    }
-  }
-
-  protected stopAndSend(): void {
-    if (this.recordingState() === 'idle') {
-      return;
-    }
-    const recorder = this.mediaRecorder;
-    if (this.recordingState() === 'limit' && this.recordedBlob && (!recorder || recorder.state === 'inactive')) {
-      const blob = this.recordedBlob;
-      const chat = this.recordedFor;
-      this.recordedBlob = null;
-      this.recordingState.set('idle');
-      this.recordingElapsedMs.set(0);
-      this.accumulatedMs = 0;
-      this.sendRecording(chat, blob);
-      return;
-    }
-    this.sendOnStop = true;
-    if (recorder && recorder.state !== 'inactive') {
-      try {
-        recorder.stop();
-      } catch {
-        this.sendOnStop = false;
-      }
-    } else if (this.recordedBlob) {
-      const blob = this.recordedBlob;
-      const chat = this.recordedFor;
-      this.recordedBlob = null;
-      this.recordingState.set('idle');
-      this.recordingElapsedMs.set(0);
-      this.accumulatedMs = 0;
-      this.sendRecording(chat, blob);
-    }
-  }
-
-  protected cancelRecording(): void {
-    this.recordGeneration++;
-    this.sendOnStop = false;
-    this.recordedBlob = null;
-    this.recordingState.set('idle');
-    this.recordingElapsedMs.set(0);
-    this.accumulatedMs = 0;
-    this.segmentStartedAt = 0;
-    const recorder = this.mediaRecorder;
-    if (recorder && recorder.state !== 'inactive') {
-      try {
-        recorder.stop();
-        return;
-      } catch {
-        // Fall through to immediate cleanup.
-      }
-    }
-    this.cleanupRecording();
-  }
-
-  private startRecordingTimer(): void {
-    this.clearRecordingTimer();
-    this.recordingInterval = setInterval(() => {
-      if (this.recordingState() !== 'recording') {
-        return;
-      }
-      const elapsed = this.accumulatedMs + (Date.now() - this.segmentStartedAt);
-      this.recordingElapsedMs.set(elapsed);
-      if (elapsed >= RECORDING_LIMIT_MS) {
-        this.accumulatedMs = elapsed;
-        this.recordingElapsedMs.set(elapsed);
-        this.recordingState.set('limit');
-        this.sendOnStop = false;
-        try {
-          this.mediaRecorder?.stop();
-        } catch {
-          // The recorder may already have stopped.
-        }
-        this.toast.error('Maximum length reached — recording stopped');
-      }
-    }, RECORDING_TICK_MS);
-  }
-
-  private clearRecordingTimer(): void {
-    if (this.recordingInterval !== null) {
-      clearInterval(this.recordingInterval);
-      this.recordingInterval = null;
-    }
-  }
-
-  private cleanupRecording(): void {
-    this.clearRecordingTimer();
-    this.mediaRecorder = null;
-    if (this.mediaStream) {
-      this.mediaStream.getTracks().forEach(track => track.stop());
-      this.mediaStream = null;
-    }
-    this.recordedChunks = [];
-  }
-
-  private handleRecorderStop(recorder: MediaRecorder): void {
-    if (this.mediaRecorder !== recorder) {
-      return;
-    }
-    const blob = new Blob(this.recordedChunks, {type: this.recorderMimeType});
-    const wasState = this.recordingState();
-    const shouldSend = this.sendOnStop;
-    const chat = this.recordedFor;
-    this.cleanupRecording();
-    if (shouldSend) {
-      this.sendOnStop = false;
-      this.recordedBlob = null;
-      this.recordingState.set('idle');
-      this.recordingElapsedMs.set(0);
-      this.accumulatedMs = 0;
-      this.sendRecording(chat, blob);
-    } else if (wasState === 'limit') {
-      this.recordedBlob = blob;
-    } else {
-      this.recordedBlob = null;
-      this.recordingState.set('idle');
-      this.recordingElapsedMs.set(0);
-      this.accumulatedMs = 0;
-    }
-  }
-
-  private sendRecording(chat: ChatResponse | undefined, audio: Blob): void {
-    if (chat) {
-      this.store.sendVoice(chat, audio);
-    }
-  }
-
-  protected onSelectEmoji(selectedEmoji: any) {
-    const emoji: EmojiData = selectedEmoji.emoji;
-    this.messageContent += emoji.native
-    this.onMessageInput(this.messageContent);
-  }
-
-  protected onMessageInput(value: string) {
-    const chatId = this.store.openChatId();
-    if (chatId && value.trim()) {
-      this.typing.userTyped(chatId);
-    }
-  }
-
-  protected keyDown(keyboardEvent: KeyboardEvent) {
-    if (this.recordingState() !== 'idle') {
-      return;
-    }
-    if (keyboardEvent.key === 'Enter') {
-      this.sendMessage()
-    }
-  }
-
-  protected async sendMessage(): Promise<void> {
-    const content = this.messageContent;
-    if (this.recordingState() !== 'idle' || !content) {
-      return;
-    }
-    const chatId = this.store.openChatId();
-    if (!await this.store.sendText(content)) {
-      return;
-    }
-    if (this.store.openChatId() === chatId) {
-      this.messageContent = '';
-      this.showEmojis.set(false);
-    } else if (this.messageContent === content) {
-      // The user went back to the list, or to another chat, before the answer.
-      this.messageContent = '';
-    }
-  }
-
   /** Holds the id of a message for as long as that message is in the conversation. */
   private whileListed(): WritableSignal<number | null> {
     return linkedSignal<MessageResponse[], number | null>({
       source: this.store.messages,
       computation: (messages, previous) => messages.find(message => message.id === previous?.value)?.id ?? null
     });
-  }
-
-  private extractFileFromTarget(target: EventTarget | null): File | null {
-    const htmlInputTarget = target as HTMLInputElement;
-    if (target === null || htmlInputTarget.files === null) {
-      return null;
-    }
-    return htmlInputTarget.files[0];
   }
 
   private scrollBottom() {

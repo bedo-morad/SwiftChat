@@ -1,0 +1,37 @@
+<footer class="composer">
+  @if (recorder.state() !== 'idle') {
+    <app-voice-recorder-bar [state]="recorder.state()" [elapsedMs]="recorder.elapsedMs()"
+                            (cancelled)="recorder.cancel()" (pauseToggled)="recorder.togglePause()"
+                            (sent)="sendRecording()"/>
+  } @else {
+    <button class="icon-button" type="button" aria-label="Attach a file" title="Attach file"
+            (click)="inputFile.click()">
+      <i class="fas fa-paperclip" aria-hidden="true"></i>
+    </button>
+    <input #inputFile type="file" hidden
+           accept="image/jpeg, image/png, image/gif, image/webp"
+           (change)="sendImage(inputFile)">
+    <button class="icon-button" type="button" aria-label="Choose an emoji" title="Emoji"
+            [attr.aria-expanded]="showEmojis()" (click)="showEmojis.set(!showEmojis())">
+      <i class="fa-regular fa-face-smile" aria-hidden="true"></i>
+    </button>
+    @if (showEmojis()) {
+      <emoji-mart class="emojis-panel" [set]="'apple'" [style]="phone.isPhone() ? {width: '100%'} : {}" title="Pick an emoji"
+                  emoji="smile" (emojiClick)="addEmoji($event)"></emoji-mart>
+    }
+    <input #messageBox class="message-input" type="text" aria-label="Message"
+           placeholder="Write a message" (input)="changeText(messageBox.value)"
+           (keydown)="sendOnEnter($event)">
+    @if (canSend()) {
+      <button class="send-button" type="button" aria-label="Send message" title="Send"
+              (click)="sendText()">
+        <i class="fas fa-paper-plane" aria-hidden="true"></i>
+      </button>
+    } @else {
+      <button class="icon-button future-microphone" type="button"
+              aria-label="Record a voice message" title="Voice message" (click)="startRecording()">
+        <i class="fas fa-microphone" aria-hidden="true"></i>
+      </button>
+    }
+  }
+</footer>

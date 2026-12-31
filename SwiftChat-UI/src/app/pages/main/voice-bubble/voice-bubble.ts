@@ -10,7 +10,7 @@ import {
 import { firstValueFrom } from 'rxjs';
 import { MessageResponse } from '../../../services/models/message-response';
 import { MessageService } from '../../../services/services/message.service';
-import { formatRecordingTimer } from '../../../utils/voice-recorder';
+import { formatRecordingTimer } from '../../../utils/format-recording-timer';
 
 const WAVEFORM_BAR_COUNT = 30;
 const PLAYBACK_SPEEDS = [1, 1.5, 2] as const;

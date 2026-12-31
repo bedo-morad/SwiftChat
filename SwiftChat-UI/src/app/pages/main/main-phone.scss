@@ -108,21 +108,6 @@
   .message-menu-item,
   .message-editor-cancel,
   .message-editor-save { min-height: 44px; }
-
-  .composer {
-    gap: 4px;
-    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
-  }
-
-  .message-input { min-height: 44px; }
-
-  .emojis-panel {
-    left: 8px;
-    right: 8px;
-    max-width: none;
-  }
-
-  .rec-send { margin-left: 4px; }
 }
 
 @media (max-width: 620px) and (prefers-reduced-motion: no-preference) {

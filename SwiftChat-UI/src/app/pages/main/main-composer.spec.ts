@@ -28,6 +28,13 @@ describe('Main page: composer', () => {
     };
   }
 
+  /** Lets promises finish. Rendering waits for a timer, and those stand still. */
+  async function withoutRendering(): Promise<void> {
+    for (let i = 0; i < 20; i++) {
+      await Promise.resolve();
+    }
+  }
+
   describe('text', () => {
     it.each([
       ['the button', () => page.click('Send message')],
@@ -82,10 +89,42 @@ describe('Main page: composer', () => {
       expect(page.findButton('Record a voice message')).toBeUndefined();
     });
 
+    it('is not sent when it is only whitespace, which offers a voice message too', async () => {
+      await page.type(' \t ');
+      await page.press('Enter', page.messageBox);
+      expect(page.messageApi.saveMessage).not.toHaveBeenCalled();
+      expect(page.findButton('Send message')).toBeUndefined();
+      expect(page.findButton('Record a voice message')).toBeDefined();
+    });
+
+    it('is sent exactly as typed', async () => {
+      await page.send('  on my   way ');
+      expect(page.messageApi.saveMessage.mock.lastCall![0].body.content).toBe('  on my   way ');
+    });
+
     it('is not sent by other keys', async () => {
       await page.type('on my way');
       await page.press('a', page.messageBox);
       expect(page.messageApi.saveMessage).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['while that is open', { isComposing: true }],
+      ['when Safari has just closed it', { isComposing: false }],
+    ])('is not sent by the Enter that accepts a suggestion of an input method, %s', async (_, init) => {
+      await page.type('こんにちは');
+      await page.press('Enter', page.messageBox, { keyCode: 229, ...init });
+      expect(page.messageApi.saveMessage).not.toHaveBeenCalled();
+      expect(page.messageBox.value).toBe('こんにちは');
+      await page.press('Enter', page.messageBox);
+      expect(page.messageApi.saveMessage).toHaveBeenCalledOnce();
+    });
+
+    it('is sent by the Enter of an Android keyboard, which may still be composing the last word', async () => {
+      await page.type('on my way');
+      await page.press('Enter', page.messageBox, { keyCode: 13, isComposing: true });
+      expect(page.messageApi.saveMessage).toHaveBeenCalledOnce();
+      expect(page.messageBox.value).toBe('');
     });
 
     it('is listed once when its live event arrives before the answer', async () => {
@@ -119,6 +158,211 @@ describe('Main page: composer', () => {
     });
   });
 
+  describe('while a text is being sent', () => {
+    const sentTexts = () => page.messageApi.saveMessage.mock.calls.map(([{ body }]) => body.content);
+
+    it('the box is empty, and a second Enter sends nothing', async () => {
+      const answer = answerTo(page.messageApi.saveMessage);
+      await page.type('hello');
+      await page.press('Enter', page.messageBox);
+      expect(page.messageBox.value).toBe('');
+      await page.press('Enter', page.messageBox);
+      await answer(77);
+      expect(sentTexts()).toEqual(['hello']);
+      expect(page.messages).toEqual(['mine', 'theirs', 'hello']);
+    });
+
+    it('what is typed stays, and can be sent, but only after the first text has arrived', async () => {
+      const first = answerTo(page.messageApi.saveMessage);
+      const second = answerTo(page.messageApi.saveMessage);
+      await page.send('first');
+      await page.send('second');
+      await page.type('third');
+      expect(sentTexts()).toEqual(['first']);
+
+      await first(77);
+      expect(sentTexts()).toEqual(['first', 'second']);
+      expect(page.messageBox.value).toBe('third');
+      await second(78);
+      expect(page.messages).toEqual(['mine', 'theirs', 'first', 'second']);
+      expect(page.messageBox.value).toBe('third');
+    });
+
+    it('an emoji can be added to the next one', async () => {
+      const answer = answerTo(page.messageApi.saveMessage);
+      await page.send('hello');
+      await page.click('Choose an emoji');
+      await page.click(page.get('emoji-mart [aria-label$=", smile"]'));
+      await answer(77);
+      expect(page.messageBox.value).toBe('😄');
+      expect(page.find('emoji-mart')).not.toBeNull();
+    });
+
+    it('nothing is mixed up by keys that are pressed before the page is rendered again', async () => {
+      const box = page.messageBox;
+      const input = (text: string) => {
+        box.value += text;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      const enter = () => box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      input('hello');
+      enter();
+      enter();
+      await page.settle();
+      expect(box.value).toBe('');
+
+      input('one');
+      enter();
+      input('two');
+      await page.settle();
+      expect(box.value).toBe('two');
+      expect(sentTexts()).toEqual(['hello', 'one']);
+    });
+
+    it('a double click on Send does not hit the microphone button that takes its place', async () => {
+      await page.send('hello');
+      await page.click('Record a voice message');
+      expect(page.microphone.getUserMedia).not.toHaveBeenCalled();
+
+      await page.settle(500);
+      await page.click('Record a voice message');
+      expect(page.find('.recording-bar')).not.toBeNull();
+    });
+  });
+
+  describe('text that cannot be sent', () => {
+    const fail = () => page.messageApi.saveMessage.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+    /** Holds back the next answer to a text. Call the result to let it fail. */
+    const failLater = () => {
+      const answer = new Subject<MessageResponse>();
+      page.messageApi.saveMessage.mockReturnValueOnce(answer);
+      return () => {
+        answer.error({ status: 500 });
+        return page.settle();
+      };
+    };
+
+    it('comes back in front of what was typed since', async () => {
+      const failNow = failLater();
+      await page.send('on my way');
+      await page.type('see you');
+      await failNow();
+      expect(page.messageBox.value).toBe('on my way see you');
+    });
+
+    it('stays when a key is pressed before the page is rendered again', async () => {
+      const answer = new Subject<MessageResponse>();
+      page.messageApi.saveMessage.mockReturnValueOnce(answer);
+      await page.send('important');
+      await page.type('x');
+      answer.error({ status: 500 });
+      await withoutRendering();
+      await page.type(`${page.messageBox.value}y`);
+      expect(page.messageBox.value).toBe('important xy');
+    });
+
+    it('does not move the cursor away from where the user is typing', async () => {
+      const failNow = failLater();
+      await page.send('on my way');
+      await page.type('see you');
+      const box = page.messageBox;
+      box.focus();
+      box.setSelectionRange(0, 3, 'backward');
+      await failNow();
+      expect(box.value).toBe('on my way see you');
+      expect(box.value.slice(box.selectionStart!, box.selectionEnd!)).toBe('see');
+      expect(box.selectionDirection).toBe('backward');
+    });
+
+    it('leaves the cursor alone when the user is not in the box', async () => {
+      const failNow = failLater();
+      await page.send('on my way');
+      page.chatRow('Ada Lovelace').focus();
+      const select = vi.spyOn(page.messageBox, 'setSelectionRange');
+      await failNow();
+      expect(page.messageBox.value).toBe('on my way');
+      expect(select).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(page.chatRow('Ada Lovelace'));
+    });
+
+    it('comes back together with those waiting behind it, in the same order and with one notice', async () => {
+      const failNow = failLater();
+      await page.send('first');
+      await page.send('second');
+      await page.send('third');
+      await page.type('fourth');
+      await failNow();
+      expect(page.messageBox.value).toBe('first second third fourth');
+      expect(page.toast.error).toHaveBeenCalledOnce();
+      expect(page.messageApi.saveMessage).toHaveBeenCalledOnce();
+
+      await page.click('Send message');
+      expect(page.messages.at(-1)).toBe('first second third fourth');
+    });
+
+    it('comes back in its own chat when another one is open', async () => {
+      const failNow = failLater();
+      await page.send('for Ada');
+      await page.openChat('Alan Turing');
+      await page.type('for Alan');
+      await failNow();
+      expect(page.messageBox.value).toBe('for Alan');
+      expect(page.toast.error).toHaveBeenCalledOnce();
+      await page.openChat('Ada Lovelace');
+      expect(page.messageBox.value).toBe('for Ada');
+    });
+
+    it('is still in the box, and the user is told', async () => {
+      fail();
+      await page.send(' on my way ');
+      expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Could not send message. Try again.');
+      expect(page.messageBox.value).toBe(' on my way ');
+      expect(page.messages).toEqual(['mine', 'theirs']);
+      expect(page.preview('Ada Lovelace')).toBe('Hello');
+
+      await page.click('Send message');
+      expect(page.messages.at(-1)).toBe('on my way');
+      expect(page.messageBox.value).toBe('');
+    });
+  });
+
+  describe('unsent text', () => {
+    it('stays in its own chat, without telling anyone that the user is typing', async () => {
+      await page.type('for Ada');
+      await page.openChat('Alan Turing');
+      expect(page.messageBox.value).toBe('');
+      expect(page.findButton('Record a voice message')).toBeDefined();
+      await page.type('for Alan');
+      expect(page.typingSignals).toEqual(['chat-1', 'chat-2']);
+
+      await page.settle(5000);
+      await page.openChat('Ada Lovelace');
+      expect(page.messageBox.value).toBe('for Ada');
+      await page.openChat('Alan Turing');
+      expect(page.messageBox.value).toBe('for Alan');
+      expect(page.typingSignals).toEqual(['chat-1', 'chat-2']);
+
+      await page.click('Send message');
+      await page.openChat('Ada Lovelace');
+      expect(page.messageBox.value).toBe('for Ada');
+    });
+
+    it('is still there after a voice message', async () => {
+      await page.type('hello');
+      await page.openChat('Alan Turing');
+      await page.click('Record a voice message');
+      await page.openChat('Ada Lovelace');
+      expect(page.messageBox.value).toBe('hello');
+    });
+
+    it('is gone after the page is closed', async () => {
+      await page.type('hello');
+      await page.reload();
+      await page.openChat('Ada Lovelace');
+      expect(page.messageBox.value).toBe('');
+    });
+  });
+
   it('adds emojis to the text, and closes the picker after sending', async () => {
     await page.type('hi ');
     await page.click('Choose an emoji');
@@ -132,6 +376,15 @@ describe('Main page: composer', () => {
     await page.click('Choose an emoji');
     await page.click('Choose an emoji');
     expect(page.find('emoji-mart')).toBeNull();
+  });
+
+  it('keeps an emoji when a key is pressed before the page is rendered again', async () => {
+    await page.type('hi ');
+    await page.click('Choose an emoji');
+    page.get('emoji-mart [aria-label$=", smile"]').click();
+    await withoutRendering();
+    await page.type(`${page.messageBox.value}!`);
+    expect(page.messageBox.value).toBe('hi 😄!');
   });
 
   it('tells the other person that the user is typing when an emoji is added', async () => {

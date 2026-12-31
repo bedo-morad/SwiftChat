@@ -200,6 +200,28 @@ describe('Main page on phones', () => {
     expect(page.messageBox.value).toBe('draft');
   });
 
+  it('keeps the unsent text of each chat apart', async () => {
+    await open('Ada Lovelace');
+    await page.type('for Ada');
+    await goBack();
+    await open('Alan Turing');
+    expect(page.messageBox.value).toBe('');
+    await goBack();
+    await open('Ada Lovelace');
+    expect(page.messageBox.value).toBe('for Ada');
+  });
+
+  it('puts a text that could not be sent back in its chat, also when that was closed meanwhile', async () => {
+    const answer = new Subject<MessageResponse>();
+    page.messageApi.saveMessage.mockReturnValueOnce(answer);
+    await open('Ada Lovelace');
+    await page.send('on my way');
+    await goBack();
+    answer.error({ status: 500 });
+    await open('Ada Lovelace');
+    expect(page.messageBox.value).toBe('on my way');
+  });
+
   it('stops a recording when leaving, without sending it', async () => {
     await open('Ada Lovelace');
     await page.click('Record a voice message');
@@ -210,6 +232,16 @@ describe('Main page on phones', () => {
     expect(page.messageApi.uploadMessage).not.toHaveBeenCalled();
     await open('Ada Lovelace');
     expect(page.find('.recording-bar')).toBeNull();
+  });
+
+  it('still sends a voice message when leaving before the recorder has stopped', async () => {
+    await open('Ada Lovelace');
+    await page.click('Record a voice message');
+    page.button('Send voice message').click();
+    await goBack();
+    expect(page.messageApi.uploadMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ chatId: 'chat-1' }));
+    expect(page.microphone.isOn).toBe(false);
+    expect(page.preview('Ada Lovelace')).toBe('Voice message');
   });
 
   it('releases the local copy of a sent voice message when leaving', async () => {

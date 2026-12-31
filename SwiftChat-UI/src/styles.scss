@@ -126,6 +126,27 @@ button {
   }
 }
 
+.send-button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--swift-radius);
+  background: var(--swift-primary);
+  color: #07110b;
+  cursor: pointer;
+  box-shadow: 0 0 16px rgba(46, 232, 138, 0.18);
+
+  &:hover { background: var(--swift-primary-bright); }
+  &:active { background: var(--swift-primary-pressed); }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--swift-focus-ring), 0 0 18px rgba(46, 232, 138, 0.2);
+  }
+}
+
 .avatar {
   width: 42px;
   height: 42px;

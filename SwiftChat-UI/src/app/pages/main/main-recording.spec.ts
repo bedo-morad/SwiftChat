@@ -121,10 +121,28 @@ describe('Main page: voice recording', () => {
   it('records again after sending', async () => {
     await record();
     await page.click('Send voice message');
+    await page.settle(500);
     await record();
     await page.click('Send voice message');
     expect((await uploads()).map(({ audio }) => audio)).toEqual(['1end', '2end']);
     expect(page.microphone.isOn).toBe(false);
+  });
+
+  it('is sent once when Send is pressed twice', async () => {
+    await record();
+    const send = page.button('Send voice message');
+    send.click();
+    send.click();
+    await page.settle();
+    expect(await uploads()).toHaveLength(1);
+  });
+
+  it('does not start again with a double click on Send', async () => {
+    await record();
+    await page.click('Send voice message');
+    await record();
+    expect(isRecording()).toBe(false);
+    expect(page.microphone.getUserMedia).toHaveBeenCalledOnce();
   });
 
   it('sends nothing after Cancel and turns the microphone off', async () => {
@@ -174,6 +192,21 @@ describe('Main page: voice recording', () => {
       await page.settle(5000);
       expect(page.messageApi.uploadMessage).not.toHaveBeenCalled();
     });
+  });
+
+  it('can still be sent after the microphone was unplugged, which stops the recorder', async () => {
+    const start = vi.spyOn(FakeRecorder.prototype, 'start');
+    await record();
+    await page.settle(1000);
+    (start.mock.contexts[0] as FakeRecorder).stop();
+    await page.settle(5000);
+    expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Microphone disconnected — recording stopped');
+    expect(timer()).toBe('0:01');
+    expect(page.button('Pause recording').disabled).toBe(true);
+    expect(page.messageApi.uploadMessage).not.toHaveBeenCalled();
+
+    await page.click('Send voice message');
+    expect(await uploads()).toEqual([{ chatId: 'chat-1', messageType: 'AUDIO', audio: '1....end' }]);
   });
 
   describe('when it cannot start', () => {
@@ -246,6 +279,18 @@ describe('Main page: voice recording', () => {
       expect(page.microphone.getUserMedia).toHaveBeenCalledOnce();
       expect(isRecording()).toBe(false);
       expect(page.microphone.isOn).toBe(false);
+    });
+
+    it('still goes to its own chat when it was sent, but the recorder has not stopped yet', async () => {
+      await record();
+      page.button('Send voice message').click();
+      page.chatRow('Alan Turing').click();
+      await page.settle();
+      expect(await uploads()).toEqual([{ chatId: 'chat-1', messageType: 'AUDIO', audio: '1end' }]);
+      expect(page.microphone.isOn).toBe(false);
+      expect(page.openChatName).toBe('Alan Turing');
+      expect(page.messages).toEqual([]);
+      expect(page.preview('Ada Lovelace')).toBe('Voice message');
     });
 
     it('still goes to its own chat when it was sent just before', async () => {
