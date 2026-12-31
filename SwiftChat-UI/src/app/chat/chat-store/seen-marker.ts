@@ -8,6 +8,7 @@ import {KeycloakService} from '../../utils/keycloak/keycloak-service';
 /**
  * Tells the server that messages were seen: when their chat is open and the browser tab
  * is visible. Part of `ChatStore`, which says when there is something new to see.
+ * Create it in an injection context, because it injects services and ends with its owner.
  */
 export class SeenMarker {
   private readonly messageService = inject(MessageService);
@@ -40,7 +41,8 @@ export class SeenMarker {
     }
     this.unseenIn = undefined;
     this.messageService.setMessagesToSeen({chatId}).subscribe({
-      // The user did not ask for this, so try again later without a message.
+      // The user did not ask for this, so no message. `send` runs again when the user comes
+      // back to the tab, and when the next message arrives or the chat is opened again.
       error: () => {
         if (this.openChatId() === chatId) {
           this.unseenIn = chatId;
