@@ -91,6 +91,16 @@ describe('VoiceRecorder', () => {
     });
   });
 
+  it.each([
+    ['finished', () => recorder.finish()],
+    ['cancelled', () => recorder.cancel()],
+  ])('leaves no timer running once it is %s', async (_, end) => {
+    await recorder.start();
+    void end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('returns the whole recording when it is finished right at the limit', async () => {
     await recorder.start();
     vi.advanceTimersByTime(30 * 60 * 1000 - 1);
