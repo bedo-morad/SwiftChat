@@ -43,8 +43,9 @@ export class ChatStore implements OnDestroy {
     return pinnedId == null ? undefined : this.messages().find(message => message.id === pinnedId);
   });
 
-  private readonly favoriteRequested = signal(false);
-  readonly favoritePending = this.favoriteRequested.asReadonly();
+  /** The favorite on screen that is still being saved. */
+  private readonly savingFavorite = signal<Pick<ChatResponse, 'id' | 'favoritedAt'> | null>(null);
+  readonly favoritePending = computed(() => this.savingFavorite() !== null);
   private readonly pinRequested = signal(false);
   readonly pinPending = this.pinRequested.asReadonly();
   private readonly savingEditId = signal<number | null>(null);
@@ -90,19 +91,16 @@ export class ChatStore implements OnDestroy {
     const chatId = chat.id!;
     const favorite = !chat.favoritedAt;
     const favoritedAt = favorite ? new Date().toISOString() : undefined;
-    this.favoriteRequested.set(true);
+    this.savingFavorite.set({id: chatId, favoritedAt});
     this.loadedChats.update(chatId, {favoritedAt});
     this.chatService.setFavorite({chatId, body: {favorite}}).subscribe({
       next: saved => {
-        this.favoriteRequested.set(false);
+        this.savingFavorite.set(null);
         this.loadedChats.update(chatId, {favoritedAt: saved.favoritedAt});
       },
       error: () => {
-        this.favoriteRequested.set(false);
-        // The list may have been loaded again meanwhile, which is newer.
-        if (this.loadedChats.find(chatId)?.favoritedAt === favoritedAt) {
-          this.loadedChats.update(chatId, {favoritedAt: chat.favoritedAt});
-        }
+        this.savingFavorite.set(null);
+        this.loadedChats.update(chatId, {favoritedAt: chat.favoritedAt});
         this.toast.error('Could not update favorite. Try again.');
       }
     });
@@ -217,10 +215,16 @@ export class ChatStore implements OnDestroy {
   }
 
   /** @param onError not given after a live event, whose lost change the next load brings */
-  private loadChats(onError = () => {}): void {
-    const before = this.chats();
+  private loadChats(onError = () => {}, mayLoadAgain = true): void {
+    const load = this.loadedChats.startLoad(this.savingFavorite());
     this.chatService.getChatsByRecipientId().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: loaded => this.loadedChats.merge(before, loaded),
+      next: loaded => {
+        const mayBeWrong = this.loadedChats.finishLoad(load, loaded);
+        if (mayBeWrong && mayLoadAgain) {
+          // Only once, or a busy chat would keep it loading. A small error may stay until the next load.
+          this.loadChats(undefined, false);
+        }
+      },
       error: onError
     });
   }

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { config, of, Subject, throwError } from 'rxjs';
+import { config, delay, of, Subject, throwError } from 'rxjs';
 
 import { stubChatApi, stubKeycloak, stubMessageApi } from '../../pages/main/api-stubs.testing';
 import { ADA, ALAN, Incoming, ME, mine, theirs } from '../../pages/main/test-data.testing';
@@ -102,6 +102,7 @@ describe('ChatStore', () => {
 
     it('keeps a chat that someone else started meanwhile', () => {
       receiveText(31, 'chat-3');
+      hold(chatApi.getChatsByRecipientId);
       answer.next([ADA, ALAN]);
       expect(listed('chat-3')).toMatchObject({ lastMessage: 'text 31', unreadCount: 1 });
     });
@@ -121,11 +122,100 @@ describe('ChatStore', () => {
       expect(listed('chat-2')?.favoritedAt).toBe('2026-01-02T10:00:00');
     });
 
+    it('keeps a star or a pin off that was set and removed meanwhile', () => {
+      store.open(ADA);
+      store.toggleFavorite();
+      store.toggleFavorite();
+      receive({ type: 'PIN', chatId: 'chat-1', messageId: 2, pinnedMessageId: 2 });
+      receive({ type: 'UNPIN', chatId: 'chat-1', messageId: 2, pinnedMessageId: null });
+      answer.next([{ ...ADA, favoritedAt: '2026-01-02T10:00:00', pinnedMessageId: 2 }, ALAN]);
+      expect(store.openChat()?.favoritedAt).toBeFalsy();
+      expect(store.openChat()?.pinnedMessageId).toBeFalsy();
+    });
+
+    it('keeps the preview of messages received and sent meanwhile', async () => {
+      store.open(ADA);
+      await store.sendText('on my way');
+      receiveText(22, 'chat-2');
+      hold(chatApi.getChatsByRecipientId);
+      answer.next([ADA, ALAN]);
+      expect(listed('chat-1')).toMatchObject({ lastMessage: 'on my way', unreadCount: 0 });
+      expect(new Date(listed('chat-1')!.lastMessageTime!)).toEqual(new Date());
+      expect(listed('chat-2')?.lastMessage).toBe('text 22');
+    });
+
     it('takes the answer for pins that did not change', () => {
       store.open(ADA);
       answer.next([{ ...ADA, pinnedMessageId: 1 }, ALAN]);
       expect(store.pinnedMessage()?.id).toBe(1);
     });
+  });
+
+  it('keeps the star as clicked while it is being saved, when the chats loaded since still have the old one', () => {
+    store.open(ADA);
+    const star = hold<ChatFavoriteResponse>(chatApi.setFavorite);
+    store.toggleFavorite();
+    reconnected.next();
+    expect(store.openChat()?.favoritedAt).toBeTruthy();
+    star.next({ favoritedAt: '2026-01-02T10:00:00' });
+
+    const removal = hold<ChatFavoriteResponse>(chatApi.setFavorite);
+    store.toggleFavorite();
+    const chats = hold<ChatResponse[]>(chatApi.getChatsByRecipientId);
+    reconnected.next();
+    removal.next({ favoritedAt: null });
+    chats.next([{ ...ADA, favoritedAt: '2026-01-02T10:00:00' }, ALAN]);
+    expect(store.openChat()?.favoritedAt).toBeFalsy();
+  });
+
+  describe('when messages arrive while the chats are loading', () => {
+    const unread = (chat: ChatResponse, unreadCount: number) => ({ ...chat, unreadCount });
+
+    beforeEach(() => chatApi.getChatsByRecipientId.mockClear());
+    const loads = () => chatApi.getChatsByRecipientId.mock.calls.length;
+
+    it('counts them, and loads the chats once more for those missed before', () => {
+      const first = hold<ChatResponse[]>(chatApi.getChatsByRecipientId);
+      const second = hold<ChatResponse[]>(chatApi.getChatsByRecipientId);
+      reconnected.next();
+      receiveText(22, 'chat-2');
+      first.next([ADA, unread(ALAN, 1)]);
+      expect(listed('chat-2')).toMatchObject({ lastMessage: 'text 22', unreadCount: 2 });
+      expect(loads()).toBe(2);
+      second.next([ADA, { ...unread(ALAN, 5), lastMessage: 'text 22' }]);
+      expect(listed('chat-2')).toMatchObject({ lastMessage: 'text 22', unreadCount: 5 });
+      expect(loads()).toBe(2);
+    });
+
+    it('does not go on loading while more of them arrive', () => {
+      chatApi.getChatsByRecipientId.mockImplementation(() => {
+        receiveText(100 + loads(), 'chat-2');
+        return of([ADA, ALAN]).pipe(delay(10));
+      });
+      reconnected.next();
+      vi.advanceTimersByTime(1000);
+      expect(loads()).toBe(2);
+      expect(listed('chat-2')).toMatchObject({ unreadCount: 3 });
+    });
+
+    it('loads no second time for a message in the open chat', () => {
+      store.open(ADA);
+      const answer = hold<ChatResponse[]>(chatApi.getChatsByRecipientId);
+      reconnected.next();
+      receiveText(4);
+      answer.next([ADA, ALAN]);
+      expect(loads()).toBe(1);
+    });
+  });
+
+  it('ignores an older list of chats that arrives after a newer one', () => {
+    const older = hold<ChatResponse[]>(chatApi.getChatsByRecipientId);
+    const newer = hold<ChatResponse[]>(chatApi.getChatsByRecipientId);
+    reconnected.next();
+    reconnected.next();
+    newer.next([ADA, { ...ALAN, lastMessage: 'newer' }]);
+    older.next([ADA, { ...ALAN, lastMessage: 'older' }]);
+    expect(listed('chat-2')?.lastMessage).toBe('newer');
   });
 
   describe('when a chat is left and opened again', () => {
@@ -197,14 +287,13 @@ describe('ChatStore', () => {
       expect(store.favoritePending()).toBe(false);
     });
 
-    it('leaves a newer value from the server alone', () => {
+    it('is taken back when the chats were loaded meanwhile', () => {
       const answer = hold<ChatFavoriteResponse>(chatApi.setFavorite);
       store.open(ADA);
       store.toggleFavorite();
-      chatApi.getChatsByRecipientId.mockReturnValueOnce(of([{ ...ADA, favoritedAt: '2026-01-02T11:00:00' }]));
       reconnected.next();
       answer.error(new Error('fail'));
-      expect(store.openChat()?.favoritedAt).toBe('2026-01-02T11:00:00');
+      expect(store.openChat()?.favoritedAt).toBeFalsy();
     });
   });
 
