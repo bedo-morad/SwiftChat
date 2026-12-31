@@ -101,6 +101,19 @@ describe('Main page: composer', () => {
       expect(page.messageApi.saveMessage).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['while it is open', { isComposing: true }],
+      // Safari closes it before the key is reported. The key code is all that is left of it.
+      ['when the browser has just closed it', { keyCode: 229 }],
+    ])('is not sent by the Enter that accepts a suggestion of an input method, %s', async (_, init) => {
+      await page.type('こんにちは');
+      await page.press('Enter', page.messageBox, init);
+      expect(page.messageApi.saveMessage).not.toHaveBeenCalled();
+      expect(page.messageBox.value).toBe('こんにちは');
+      await page.press('Enter', page.messageBox);
+      expect(page.messageApi.saveMessage).toHaveBeenCalledOnce();
+    });
+
     it('is listed once when its live event arrives before the answer', async () => {
       const answer = answerTo(page.messageApi.saveMessage);
       await page.send('on my way');
