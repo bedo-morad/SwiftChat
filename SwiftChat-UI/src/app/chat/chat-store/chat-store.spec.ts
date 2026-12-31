@@ -419,6 +419,56 @@ describe('ChatStore', () => {
     });
   });
 
+  describe('the check mark', () => {
+    const states = () => store.messages().map(({ state }) => state);
+
+    it('of a received message is "sent" until the server knows that it was seen', () => {
+      store.open(ADA);
+      const answer = hold<void>(messageApi.setMessagesToSeen);
+      receiveText(4);
+      expect(store.messages().at(-1)?.state).toBe('SENT');
+      answer.next();
+      expect(states()).toEqual(['SENT', 'SEEN', 'SENT', 'SEEN']);
+    });
+
+    it('of a received message stays when the request fails', () => {
+      messageApi.setMessagesToSeen.mockReturnValueOnce(throwError(() => new Error('fail')));
+      store.open(ADA);
+      expect(states()).toEqual(['SENT', 'SENT', 'SENT']);
+    });
+
+    it('of a received message is "seen" when the server read it just before it marked it', () => {
+      const messages = hold<MessageResponse[]>(messageApi.getMessagesByChatId);
+      store.open(ADA);
+      messages.next([mine(1), theirs(2)]);
+      expect(states()).toEqual(['SENT', 'SEEN']);
+    });
+
+    it('waits for the user when the message arrives in a hidden tab, also when an earlier request is answered then', () => {
+      store.open(ADA);
+      const answer = hold<void>(messageApi.setMessagesToSeen);
+      receiveText(4);
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      receiveText(5);
+      answer.next();
+      expect(store.messages().at(-1)?.state).toBe('SENT');
+
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(states()).toEqual(['SENT', 'SEEN', 'SENT', 'SEEN', 'SEEN']);
+    });
+
+    it('of a sent message is "seen" only when the other person has seen it, which says nothing about theirs', () => {
+      hold<void>(messageApi.setMessagesToSeen);
+      store.open(ADA);
+      expect(states()).toEqual(['SENT', 'SENT', 'SENT']);
+      const [, received] = store.messages();
+      receive({ type: 'SEEN', chatId: 'chat-1' });
+      expect(states()).toEqual(['SEEN', 'SENT', 'SEEN']);
+      expect(store.messages()[1]).toBe(received);
+    });
+  });
+
   it('does not put an edited text in the preview when a newer message arrived while saving', () => {
     store.open(ADA);
     const answer = hold<MessageResponse>(messageApi.editMessage);

@@ -6,6 +6,7 @@ import {ChatResponse} from '../../services/models/chat-response';
 import {MessageResponse} from '../../services/models/message-response';
 import {ChatService} from '../../services/services/chat.service';
 import {MessageService} from '../../services/services/message.service';
+import {KeycloakService} from '../../utils/keycloak/keycloak-service';
 import {ToastService} from '../../utils/toast/toast-service';
 import {ChatEvent, DeletedEvent, EditEvent, NewMessageEvent, SeenEvent} from '../chat-event';
 import {ChatSocket} from '../chat-socket';
@@ -25,6 +26,7 @@ export class ChatStore implements OnDestroy {
   private readonly chatService = inject(ChatService);
   private readonly messageService = inject(MessageService);
   private readonly messageSender = inject(MessageSender);
+  private readonly keycloakService = inject(KeycloakService);
   private readonly socket = inject(ChatSocket);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
@@ -32,7 +34,7 @@ export class ChatStore implements OnDestroy {
   private readonly loadedChats = new LoadedChats();
   private readonly conversation = new Conversation();
   private readonly textQueue = new TextQueue();
-  private readonly seenMarker = new SeenMarker(this.loadedChats.openChatId);
+  private readonly seenMarker = new SeenMarker(this.loadedChats.openChatId, () => this.applySeenByUser());
 
   readonly chats = this.loadedChats.list;
   readonly openChat = this.loadedChats.openChat;
@@ -57,6 +59,9 @@ export class ChatStore implements OnDestroy {
   private chatsRequest = Subscription.EMPTY;
   /** Tells the user that the chats could not be loaded. Kept when a silent request replaces the one it was for. */
   private onChatsError: (() => void) | undefined;
+
+  /** How often the server has marked received messages of an open chat as seen. */
+  private timesSeen = 0;
 
   /** By chat id: how many messages are on their way to the server, and whether the chat was seen meanwhile. */
   private readonly runningSends = new Map<string, {count: number; chatSeen: boolean}>();
@@ -254,10 +259,15 @@ export class ChatStore implements OnDestroy {
     const before = this.messages();
     // A slow answer must not replace the messages of a chat opened since.
     const isOpen = () => this.openChatId() === chatId;
+    const timesSeen = this.timesSeen;
     this.messageService.getMessagesByChatId({chatId}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: loaded => {
         if (isOpen()) {
           this.conversation.merge(before, loaded);
+          if (this.timesSeen !== timesSeen) {
+            // The server may have read the messages just before it marked them.
+            this.conversation.markSeenBy(this.keycloakService.userId);
+          }
           onLoaded(loaded);
         }
       },
@@ -310,19 +320,26 @@ export class ChatStore implements OnDestroy {
         content: event.content,
         type: event.messageType,
         media: event.media,
+        state: 'SENT',
         createdAt: new Date().toString()
       });
       this.seenMarker.mark();
     }
   }
 
-  private applySeenEvent({chatId}: SeenEvent): void {
+  private applySeenByUser(): void {
+    this.timesSeen++;
+    this.conversation.markSeenBy(this.keycloakService.userId);
+  }
+
+  /** The other person has opened the chat. */
+  private applySeenEvent({chatId, senderId}: SeenEvent): void {
     const sends = this.runningSends.get(chatId);
     if (sends) {
       sends.chatSeen = true;
     }
     if (chatId === this.openChatId()) {
-      this.conversation.markSeen();
+      this.conversation.markSeenBy(senderId);
     }
   }
 

@@ -93,13 +93,27 @@ describe('Main page: live events', () => {
       });
     });
 
-    it('shows that the other person has seen the messages', async () => {
-      const mark = () => page.message('mine').querySelector('.message-meta [aria-label]:not(button)')?.getAttribute('aria-label');
-      expect(mark()).toBe('Sent');
-      await page.receive({ type: 'SEEN', chatId: 'chat-2' });
-      expect(mark()).toBe('Sent');
-      await page.receive({ type: 'SEEN', chatId: 'chat-1' });
-      expect(mark()).toBe('Seen');
+    describe('shows with check marks', () => {
+      const mark = (message: string) =>
+        page.message(message).querySelector('.message-meta [aria-label]:not(button)')?.getAttribute('aria-label');
+
+      it('that the other person has seen the messages', async () => {
+        expect(mark('mine')).toBe('Sent');
+        await page.receive({ type: 'SEEN', chatId: 'chat-2' });
+        expect(mark('mine')).toBe('Sent');
+        await page.receive({ type: 'SEEN', chatId: 'chat-1' });
+        expect(mark('mine')).toBe('Seen');
+      });
+
+      it('that the user has seen the messages of the other person', async () => {
+        expect(mark('theirs')).toBe('Seen');
+        await page.showTab(false);
+        await page.receiveText('news', 55);
+        expect(mark('news')).toBe('Sent');
+        await page.showTab(true);
+        expect(mark('news')).toBe('Seen');
+        expect(mark('mine')).toBe('Sent');
+      });
     });
 
     it('removes a deleted message and does not reload the list for one it does not show', async () => {

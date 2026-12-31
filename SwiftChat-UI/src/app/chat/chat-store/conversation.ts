@@ -54,8 +54,10 @@ export class Conversation {
       message.id === messageId ? {...message, content, editedAt} : message));
   }
 
-  markSeen(): void {
-    this.list.update(messages => messages.map(message => ({...message, state: 'SEEN'})));
+  /** Marks what this user has received. In the open chat that is everything the other one sent. */
+  markSeenBy(userId: string): void {
+    this.list.update(messages => messages.map(message =>
+      message.recipientId === userId && message.state !== 'SEEN' ? {...message, state: 'SEEN'} : message));
   }
 
   /** Removes a message that the server has deleted. */
