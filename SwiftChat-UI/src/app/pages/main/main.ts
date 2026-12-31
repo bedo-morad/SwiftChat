@@ -12,6 +12,7 @@ import {EmojiData} from '@ctrl/ngx-emoji-mart/ngx-emoji';
 import {MessageRequest} from '../../services/models/message-request';
 import {ChatEvent, DeletedEvent, EditEvent, NewMessageEvent, PinEvent, UnpinEvent} from '../../chat/chat-event';
 import {ChatSocket} from '../../chat/chat-socket';
+import {TypingTracker} from '../../chat/typing-tracker';
 import {PhoneNavigation} from './phone-navigation';
 import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
@@ -28,8 +29,6 @@ import {
 const CONTACTS_SCREEN = 'contacts';
 const CHAT_SCREEN = 'chat:';
 const DIALOG_SCREEN = 'dialog';
-const TYPING_SEND_INTERVAL_MS = 2000;
-const TYPING_EXPIRY_MS = 3000;
 const RECORDING_LIMIT_MS = 30 * 60 * 1000;
 const RECORDING_TICK_MS = 250;
 // Same as spring.servlet.multipart.max-file-size. Checked here because the server
@@ -52,14 +51,13 @@ const IMAGE_SEND_FAILED_MESSAGE = 'Could not send image. Try again.';
   ],
   templateUrl: './main.html',
   styleUrls: ['./main.scss', './message-actions.scss', './main-phone.scss'],
-  providers: [PhoneNavigation, ChatSocket],
+  providers: [PhoneNavigation, ChatSocket, TypingTracker],
 })
 export class Main implements OnInit, OnDestroy {
 
   chats = signal<Array<ChatResponse>>([]);
   selectedChat = signal<ChatResponse>({});
   chatMessages = signal<MessageResponse[]>([]);
-  typingChats = signal<Set<string>>(new Set<string>());
   showEmojis = signal(false);
   favoritePending = signal(false);
   openMenuMessageId = signal<number | null>(null);
@@ -113,9 +111,8 @@ export class Main implements OnInit, OnDestroy {
   @ViewChild('editTextarea') editTextarea?: ElementRef<HTMLTextAreaElement>;
   // Kept so that a list requested before a deletion cannot bring the message back.
   private readonly deletedMessageIds = new Set<number>();
-  private typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  private lastTypingSentAt = 0;
   protected readonly phone = inject(PhoneNavigation);
+  protected readonly typing = inject(TypingTracker);
   private readonly socket = inject(ChatSocket);
   private readonly injector = inject(Injector);
   private readonly chatList = viewChild.required(ChatList);
@@ -172,8 +169,6 @@ export class Main implements OnInit, OnDestroy {
     this.recordGeneration++;
     this.cancelRecording();
     this.revokeLocalAudioUrls();
-    this.typingTimers.forEach(timer => clearTimeout(timer));
-    this.typingTimers.clear();
   }
 
   ngOnInit(): void {
@@ -213,7 +208,6 @@ export class Main implements OnInit, OnDestroy {
     this.cancelEdit(true);
     this.cancelRecording();
     this.revokeLocalAudioUrls();
-    this.lastTypingSentAt = 0;
     const knownChat = this.chats().find(chat => chat.id === chatResponse.id);
     const selectedChat = knownChat
       ? {...chatResponse, favoritedAt: knownChat.favoritedAt ?? chatResponse.favoritedAt}
@@ -692,10 +686,6 @@ export class Main implements OnInit, OnDestroy {
     return spaceBelow < menuHeight + 6 && spaceAbove > spaceBelow;
   }
 
-  isTyping(chatId: string | undefined): boolean {
-    return !!chatId && this.typingChats().has(chatId);
-  }
-
   protected readonly imageDataUrl = imageDataUrl;
 
   protected uploadMedia(target: EventTarget | null) {
@@ -1015,15 +1005,8 @@ export class Main implements OnInit, OnDestroy {
 
   protected onMessageInput(value: string) {
     const chatId = this.selectedChat().id;
-    if (!chatId || !value.trim()) {
-      return;
-    }
-    const now = Date.now();
-    if (now - this.lastTypingSentAt < TYPING_SEND_INTERVAL_MS) {
-      return;
-    }
-    if (this.socket.sendTyping(chatId)) {
-      this.lastTypingSentAt = now;
+    if (chatId && value.trim()) {
+      this.typing.userTyped(chatId);
     }
   }
 
@@ -1113,7 +1096,6 @@ export class Main implements OnInit, OnDestroy {
   private handleNotification(notification: ChatEvent) {
     if (!notification) return;
     if (notification.type === 'TYPING') {
-      if (notification.chatId) this.markTyping(notification.chatId);
       return;
     }
     if (notification.type === 'DELETED') {
@@ -1127,9 +1109,6 @@ export class Main implements OnInit, OnDestroy {
     if (notification.type === 'PIN' || notification.type === 'UNPIN') {
       this.handlePinNotification(notification);
       return;
-    }
-    if ((notification.type === 'MESSAGE' || notification.type === 'IMAGE' || notification.type === 'AUDIO') && notification.chatId) {
-      this.clearTyping(notification.chatId);
     }
     if (this.selectedChat() && this.selectedChat().id === notification.chatId) {
       switch (notification.type) {
@@ -1251,27 +1230,6 @@ export class Main implements OnInit, OnDestroy {
       return 'Voice message';
     }
     return notification.content;
-  }
-
-  private markTyping(chatId: string) {
-    this.typingChats.update(chats => chats.has(chatId) ? chats : new Set(chats).add(chatId));
-    const timer = this.typingTimers.get(chatId);
-    if (timer) clearTimeout(timer);
-    this.typingTimers.set(chatId, setTimeout(() => this.clearTyping(chatId), TYPING_EXPIRY_MS));
-  }
-
-  private clearTyping(chatId: string) {
-    const timer = this.typingTimers.get(chatId);
-    if (timer) {
-      clearTimeout(timer);
-      this.typingTimers.delete(chatId);
-    }
-    this.typingChats.update(chats => {
-      if (!chats.has(chatId)) return chats;
-      const next = new Set(chats);
-      next.delete(chatId);
-      return next;
-    });
   }
 
   private updateChatPreview(chatId: string, lastMessage: string | undefined, incrementUnread: boolean): void {

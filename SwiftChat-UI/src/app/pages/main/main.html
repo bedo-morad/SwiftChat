@@ -16,7 +16,7 @@
 
     <aside class="list-panel">
       <app-chat-list [chats]="chats()" [selectedChatId]="selectedChat().id"
-                     [typingChats]="typingChats()" [fullPreviews]="phone.isPhone()"
+                     [typingChats]="typing.chatIds()" [fullPreviews]="phone.isPhone()"
                      (chatSelected)="chatSelected($event)"></app-chat-list>
     </aside>
 
@@ -158,7 +158,7 @@
               </div>
             </article>
           }
-          @if (isTyping(selectedChat().id)) {
+          @if (typing.chatIds().has(selectedChat().id!)) {
             <article class="message-row typing-row" aria-label="Typing">
               <div class="message-bubble typing-bubble" aria-hidden="true">
                 <span class="typing-dot"></span>
