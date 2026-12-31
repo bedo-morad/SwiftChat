@@ -9,11 +9,12 @@ import {ChatStore} from '../../chat/chat-store/chat-store';
 import {TypingTracker} from '../../chat/typing-tracker';
 import {PhoneNavigation} from './phone-navigation';
 import {MessageEditor} from './message-list/message-bubble/message-editor/message-editor';
+import {ImageSize, MessageImage} from './message-list/message-bubble/message-image/message-image';
 import {MessageMenu, messageMenuHeight} from './message-list/message-bubble/message-menu/message-menu';
 import {VoiceBubble} from './message-list/message-bubble/voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './message-list/image-viewer/image-viewer';
+import {TypingBubble} from './message-list/typing-bubble/typing-bubble';
 import {StickToBottom} from './message-list/stick-to-bottom';
-import {imageDataUrl, imageTimeLabel} from '../../utils/image-attachment';
 import {Composer} from './composer/composer';
 import {Drafts} from './composer/drafts';
 
@@ -29,7 +30,9 @@ const DIALOG_SCREEN = 'dialog';
     Composer,
     DatePipe,
     MessageEditor,
+    MessageImage,
     MessageMenu,
+    TypingBubble,
     VoiceBubble,
     ImageViewer,
     StickToBottom
@@ -60,10 +63,9 @@ export class Main implements OnInit, OnDestroy {
   });
   highlightedMessageId = signal<number | null>(null);
   openImageId = signal<number | null>(null);
-  // Outcome of each attachment's <img> load, by message id. Ids are unique across
-  // chats, and a kept <img> does not load again, so these survive chat switches.
-  private imageSizes = signal<ReadonlyMap<number, {width: number; height: number}>>(new Map());
-  protected failedImageIds = signal<ReadonlySet<number | undefined>>(new Set());
+  // By message id. Ids are unique across chats, and a kept <img> does not load again, so
+  // these survive chat switches.
+  private imageSizes = signal<ReadonlyMap<number, ImageSize>>(new Map());
   private readonly contactName = computed(() => this.store.openChat()?.name);
   protected viewerImages = computed<ViewerImage[]>(() => {
     const sizes = this.imageSizes();
@@ -195,36 +197,17 @@ export class Main implements OnInit, OnDestroy {
     return this.isSelfMessage(message) && message.type === 'TEXT';
   }
 
-  private senderName(message: MessageResponse): string {
+  protected senderName(message: MessageResponse): string {
     return this.isSelfMessage(message) ? 'You' : (this.contactName() ?? 'Unknown');
   }
 
-  protected imageButtonLabel(message: MessageResponse): string {
-    const subject = this.isSelfMessage(message) ? 'your image' : `image from ${this.senderName(message)}`;
-    return [`Open ${subject}`, imageTimeLabel(message.createdAt)].filter(Boolean).join(', ');
-  }
-
-  protected onImageLoad(message: MessageResponse, event: Event): void {
-    const {naturalWidth: width, naturalHeight: height} = event.target as HTMLImageElement;
-    if (message.id != null) {
-      this.imageSizes.update(sizes => new Map(sizes).set(message.id!, {width, height}));
-    }
-  }
-
-  protected onImageError(message: MessageResponse): void {
-    this.failedImageIds.update(ids => new Set(ids).add(message.id));
+  protected rememberImageSize(message: MessageResponse, size: ImageSize): void {
+    this.imageSizes.update(sizes => new Map(sizes).set(message.id!, size));
   }
 
   protected openImageViewer(message: MessageResponse): void {
     if (this.viewerImages().some(image => image.id === message.id)) {
       this.openImageId.set(message.id!);
-    }
-  }
-
-  /** Enter held on the viewer's close button repeats here once focus returns, and would reopen it. */
-  protected ignoreHeldEnter(event: Event): void {
-    if ((event as KeyboardEvent).repeat) {
-      event.preventDefault();
     }
   }
 
@@ -377,8 +360,6 @@ export class Main implements OnInit, OnDestroy {
     const spaceAbove = bubbleRect.top - viewportRect.top;
     return spaceBelow < menuHeight + 6 && spaceAbove > spaceBelow;
   }
-
-  protected readonly imageDataUrl = imageDataUrl;
 
   /** Holds the id of a message for as long as that message is in the conversation. */
   private whileListed(): WritableSignal<number | null> {

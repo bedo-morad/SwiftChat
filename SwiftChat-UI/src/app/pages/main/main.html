@@ -84,20 +84,8 @@
                   <app-voice-bubble [message]="message" [localUrl]="store.localAudioUrl(message)"
                                     [sent]="isSelfMessage(message)"/>
                 } @else if (message.media) {
-                  @if (failedImageIds().has(message.id)) {
-                    <img class="message-media" [src]="imageDataUrl(message.media)"
-                         alt="Shared attachment">
-                  } @else {
-                    <button class="message-image-button" type="button" aria-haspopup="dialog"
-                            [attr.aria-label]="imageButtonLabel(message)" (click)="openImageViewer(message)"
-                            (keydown.enter)="ignoreHeldEnter($event)">
-                      <img class="message-media" [src]="imageDataUrl(message.media)" alt=""
-                           (load)="onImageLoad(message, $event)" (error)="onImageError(message)">
-                      <span class="message-image-badge" aria-hidden="true">
-                        <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
-                      </span>
-                    </button>
-                  }
+                  <app-message-image [media]="message.media" [sender]="senderName(message)" [sentAt]="message.createdAt"
+                                     (loaded)="rememberImageSize(message, $event)" (opened)="openImageViewer(message)"/>
                 }
                 @if (!isEditing(message)) {
                 <footer class="message-meta">
@@ -132,13 +120,7 @@
             </article>
           }
           @if (typing.chatIds().has(chat.id!)) {
-            <article class="message-row typing-row" aria-label="Typing">
-              <div class="message-bubble typing-bubble" aria-hidden="true">
-                <span class="typing-dot"></span>
-                <span class="typing-dot"></span>
-                <span class="typing-dot"></span>
-              </div>
-            </article>
+            <app-typing-bubble/>
           }
           </div>
         </div>

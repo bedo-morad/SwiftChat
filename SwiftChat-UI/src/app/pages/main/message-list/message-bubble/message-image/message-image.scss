@@ -1,0 +1,52 @@
+:host {
+  display: block;
+}
+
+.message-media {
+  display: block;
+  // Definite capped width: with width:auto + max-width:% the img's intrinsic
+  // size (e.g. 1280px) inflates the fit-content bubble, then the img renders
+  // small inside a huge bubble. width:min() makes its preferred width 320px.
+  width: min(320px, 100%);
+  max-width: 100%;
+  max-height: 380px;
+  border-radius: 6px;
+  object-fit: contain;
+}
+
+.message-image-button {
+  position: relative;
+  display: block;
+  width: min(320px, 100%);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: zoom-in;
+
+  &:focus-visible {
+    outline: 2px solid var(--swift-primary);
+    outline-offset: 2px;
+  }
+
+  &:is(:hover, :focus-visible) .message-image-badge {
+    opacity: 1;
+  }
+}
+
+.message-image-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--swift-border-strong);
+  border-radius: var(--swift-radius);
+  background: var(--swift-control);
+  color: var(--swift-text);
+  font-size: 14px;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
