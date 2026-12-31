@@ -1,25 +1,21 @@
-import {afterNextRender, afterRenderEffect, Component, computed, ElementRef, inject, Injector, OnDestroy, OnInit, signal, untracked, viewChild, ViewChild} from '@angular/core';
+import {afterNextRender, afterRenderEffect, Component, computed, ElementRef, inject, Injector, linkedSignal, OnDestroy, OnInit, signal, untracked, viewChild, ViewChild, WritableSignal} from '@angular/core';
 import {ChatList} from '../chat-list/chat-list';
 import {ChatResponse} from '../../services/models/chat-response';
-import {ChatService} from '../../services/services/chat.service';
 import {KeycloakService} from '../../utils/keycloak/keycloak-service';
-import {MessageService} from '../../services/services/message.service';
 import {MessageResponse} from '../../services/models/message-response';
 import {DatePipe} from '@angular/common';
 import {PickerComponent} from '@ctrl/ngx-emoji-mart';
 import {FormsModule} from '@angular/forms';
 import {EmojiData} from '@ctrl/ngx-emoji-mart/ngx-emoji';
-import {MessageRequest} from '../../services/models/message-request';
-import {ChatEvent, DeletedEvent, EditEvent, NewMessageEvent, PinEvent, UnpinEvent} from '../../chat/chat-event';
 import {ChatSocket} from '../../chat/chat-socket';
+import {ChatStore} from '../../chat/chat-store';
 import {TypingTracker} from '../../chat/typing-tracker';
 import {PhoneNavigation} from './phone-navigation';
 import {ToastService} from '../../utils/toast/toast-service';
 import {VoiceBubble} from './voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './image-viewer/image-viewer';
-import {mergeMessages} from '../../chat/merge-messages';
 import {StickToBottom} from './stick-to-bottom';
-import {imageDataUrl, imageTimeLabel, isSupportedImage} from '../../utils/image-attachment';
+import {imageDataUrl, imageTimeLabel} from '../../utils/image-attachment';
 import {
   formatRecordingTimer as formatRecordingTimerUtil,
   selectRecorderMimeType
@@ -31,12 +27,6 @@ const CHAT_SCREEN = 'chat:';
 const DIALOG_SCREEN = 'dialog';
 const RECORDING_LIMIT_MS = 30 * 60 * 1000;
 const RECORDING_TICK_MS = 250;
-// Same as spring.servlet.multipart.max-file-size. Checked here because the server
-// closes the connection on a larger file, so no status reaches the browser.
-const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
-const IMAGE_TOO_LARGE_MESSAGE = 'Images can be up to 50 MB';
-const UNSUPPORTED_IMAGE_MESSAGE = 'Only JPG, PNG, GIF and WebP images can be sent';
-const IMAGE_SEND_FAILED_MESSAGE = 'Could not send image. Try again.';
 
 @Component({
   selector: 'app-main',
@@ -51,31 +41,40 @@ const IMAGE_SEND_FAILED_MESSAGE = 'Could not send image. Try again.';
   ],
   templateUrl: './main.html',
   styleUrls: ['./main.scss', './message-actions.scss', './main-phone.scss'],
-  providers: [PhoneNavigation, ChatSocket, TypingTracker],
+  providers: [PhoneNavigation, ChatSocket, ChatStore, TypingTracker],
 })
 export class Main implements OnInit, OnDestroy {
 
-  chats = signal<Array<ChatResponse>>([]);
-  selectedChat = signal<ChatResponse>({});
-  chatMessages = signal<MessageResponse[]>([]);
+  protected readonly store = inject(ChatStore);
+  protected readonly typing = inject(TypingTracker);
+  protected readonly phone = inject(PhoneNavigation);
+  private readonly injector = inject(Injector);
+  private readonly keycloakService = inject(KeycloakService);
+  private readonly toast = inject(ToastService);
+
   showEmojis = signal(false);
-  favoritePending = signal(false);
-  openMenuMessageId = signal<number | null>(null);
   menuAbove = signal(false);
-  deleteCandidate = signal<MessageResponse | null>(null);
-  editingMessageId = signal<number | null>(null);
-  pendingEditMessageId = signal<number | null>(null);
-  pinnedMessageId = signal<number | null>(null);
-  pendingPinMessageId = signal<number | null>(null);
+  // These point at a message, and close once it leaves the conversation.
+  private readonly openMenuMessageId = this.whileListed();
+  protected readonly deleteCandidateId = this.whileListed();
+  /** Also closes when the text changes: it was saved, or edited elsewhere. */
+  private readonly editedMessage = linkedSignal<MessageResponse[], MessageResponse | null>({
+    source: this.store.messages,
+    computation: (messages, previous) => {
+      const edited = previous?.value;
+      return messages.find(message => message.id === edited?.id && message.content === edited?.content) ?? null;
+    }
+  });
   highlightedMessageId = signal<number | null>(null);
   openImageId = signal<number | null>(null);
   // Outcome of each attachment's <img> load, by message id. Ids are unique across
   // chats, and a kept <img> does not load again, so these survive chat switches.
   private imageSizes = signal<ReadonlyMap<number, {width: number; height: number}>>(new Map());
   protected failedImageIds = signal<ReadonlySet<number | undefined>>(new Set());
+  private readonly contactName = computed(() => this.store.openChat()?.name);
   protected viewerImages = computed<ViewerImage[]>(() => {
     const sizes = this.imageSizes();
-    return this.chatMessages().flatMap(message => {
+    return this.store.messages().flatMap(message => {
       const size = message.id != null ? sizes.get(message.id) : undefined;
       return size && message.media
         ? [{id: message.id!, media: message.media, ...size, sender: this.senderName(message), sentAt: message.createdAt}]
@@ -91,8 +90,6 @@ export class Main implements OnInit, OnDestroy {
   recordingState = signal<'idle' | 'recording' | 'paused' | 'limit'>('idle');
   recordingElapsedMs = signal(0);
   readonly recordingBars: number[] = Array.from({length: 36}, (_, i) => 8 + ((i * 5 + 3) % 13));
-  private localAudioUrls = new WeakMap<object, string>();
-  private readonly localAudioObjectUrls = new Set<string>();
   private recordGeneration = 0;
   private mediaRecorder: MediaRecorder | null = null;
   private mediaStream: MediaStream | null = null;
@@ -103,40 +100,29 @@ export class Main implements OnInit, OnDestroy {
   private recordingInterval: ReturnType<typeof setInterval> | null = null;
   private sendOnStop = false;
   private recordedBlob: Blob | null = null;
-  private capturedChatId: string | undefined;
+  private recordedFor: ChatResponse | undefined;
   messageContent = ''
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
   @ViewChild(StickToBottom) private stickToBottom?: StickToBottom;
   @ViewChild('deleteCancelButton') deleteCancelButton?: ElementRef<HTMLButtonElement>;
   @ViewChild('editTextarea') editTextarea?: ElementRef<HTMLTextAreaElement>;
-  // Kept so that a list requested before a deletion cannot bring the message back.
-  private readonly deletedMessageIds = new Set<number>();
-  protected readonly phone = inject(PhoneNavigation);
-  protected readonly typing = inject(TypingTracker);
-  private readonly socket = inject(ChatSocket);
-  private readonly injector = inject(Injector);
   private readonly chatList = viewChild.required(ChatList);
   private readonly chatHeading = viewChild<ElementRef<HTMLElement>>('chatHeading');
   private readonly openScreens = computed(() => [
     ...(this.chatList().searchNewContact() ? [CONTACTS_SCREEN] : []),
-    ...(this.selectedChat().id ? [CHAT_SCREEN + this.selectedChat().id] : []),
-    ...(this.openImageId() != null || this.deleteCandidate() ? [DIALOG_SCREEN] : []),
+    ...(this.store.openChatId() ? [CHAT_SCREEN + this.store.openChatId()] : []),
+    ...(this.openImageId() != null || this.deleteCandidateId() != null ? [DIALOG_SCREEN] : []),
   ]);
 
-  constructor(
-    private chatService: ChatService,
-    private keycloakService: KeycloakService,
-    private messageService: MessageService,
-    private toast: ToastService
-  ) {
+  constructor() {
     // Auto-scroll only when the conversation or its message list actually changes
     // (open/switch chat, new/removed message). Previously ngAfterViewChecked ran
     // scrollBottom() on every change detection, so merely opening the ⋯ menu
     // (a signal change) jumped the stream to the bottom. This effect tracks only
-    // selectedChat/chatMessages, so menu open/close never re-triggers it.
+    // the open chat's id and messages, so menu open/close never re-triggers it.
     afterRenderEffect(() => {
-      const chatId = this.selectedChat().id ?? '';
-      const messages = this.chatMessages();
+      const chatId = this.store.openChatId() ?? '';
+      const messages = this.store.messages();
       if (!this.scrollableDiv?.nativeElement) {
         return;
       }
@@ -153,7 +139,7 @@ export class Main implements OnInit, OnDestroy {
     // button. Don't lose the focus with them.
     afterRenderEffect(() => {
       const isPhone = this.phone.isPhone();
-      if (untracked(this.selectedChat).id) {
+      if (untracked(this.store.openChatId)) {
         const focused = document.activeElement;
         if (!focused || focused === document.body || (isPhone && focused.closest('.utility-rail, .list-panel'))) {
           untracked(this.chatHeading)?.nativeElement.focus();
@@ -168,32 +154,10 @@ export class Main implements OnInit, OnDestroy {
     }
     this.recordGeneration++;
     this.cancelRecording();
-    this.revokeLocalAudioUrls();
   }
 
   ngOnInit(): void {
-    this.socket.events.subscribe(event => this.handleNotification(event));
-    this.socket.reconnected.subscribe(() => this.reloadAfterReconnect());
-    this.socket.connect();
-    this.getAllChats();
-  }
-
-  private getAllChats(): void {
-    const chatsBefore = this.chats();
-    this.chatService.getChatsByRecipientId()
-      .subscribe({
-        next: (res) => {
-          const chatId = this.selectedChat().id;
-          const pinIn = (chats: ChatResponse[]) => chats.find(chat => chat.id === chatId)?.pinnedMessageId ?? null;
-          const pinBefore = pinIn(chatsBefore);
-          const pinNow = pinIn(this.chats());
-          this.chats.set(res.map(chat => chat.id === chatId ? {...chat, unreadCount: 0} : chat));
-          if (res.some(chat => chat.id === chatId)) {
-            // A pin changed while the request was running is newer than its answer.
-            this.applyPinnedMessageId(chatId, pinNow === pinBefore ? pinIn(res) : pinNow);
-          }
-        }
-      })
+    this.store.start();
   }
 
   protected logout() {
@@ -205,30 +169,14 @@ export class Main implements OnInit, OnDestroy {
   }
 
   protected chatSelected(chatResponse: ChatResponse) {
-    this.cancelEdit(true);
+    this.closeEditor();
     this.cancelRecording();
-    this.revokeLocalAudioUrls();
-    const knownChat = this.chats().find(chat => chat.id === chatResponse.id);
-    const selectedChat = knownChat
-      ? {...chatResponse, favoritedAt: knownChat.favoritedAt ?? chatResponse.favoritedAt}
-      : chatResponse;
-    if (selectedChat.id !== this.selectedChat().id) {
-      // Do not show the previous chat's messages under the new contact while
-      // loading. This also closes the image viewer, whose image is now gone.
-      this.chatMessages.set([]);
+    if (chatResponse.id !== this.store.openChatId()) {
       this.suppressScrollUntil = 0;
     }
-    this.selectedChat.set(selectedChat);
-    this.pinnedMessageId.set(selectedChat.pinnedMessageId ?? null);
+    this.store.open(chatResponse);
     this.highlightedMessageId.set(null);
     this.closeMessageMenu();
-    this.chats.update(chats => chats.some(chat => chat.id === selectedChat.id)
-      ? chats.map(chat => chat.id === selectedChat.id ? {...chat, unreadCount: 0} : chat)
-      : [{...selectedChat, unreadCount: 0}, ...chats]
-    );
-    this.getAllChatMessages(selectedChat.id as string);
-    this.setMessagesToSeen()
-    this.selectedChat.update(chat => ({...chat, unreadCount: 0}));
     if (this.phone.isPhone()) {
       // Not the message box: that would open the keyboard over the conversation.
       afterNextRender(() => this.chatHeading()?.nativeElement.focus(), {injector: this.injector});
@@ -240,18 +188,15 @@ export class Main implements OnInit, OnDestroy {
    * does. With no chat selected, its new messages count as unread and stay unseen.
    */
   protected closeChat(): void {
-    const chatId = this.selectedChat().id;
-    this.cancelEdit(true);
+    const chatId = this.store.openChatId();
+    this.closeEditor();
     this.cancelRecording();
-    this.revokeLocalAudioUrls();
     this.closeMessageMenu();
     this.cancelDelete();
     this.openImageId.set(null);
     this.showEmojis.set(false);
-    this.pinnedMessageId.set(null);
     this.highlightedMessageId.set(null);
-    this.chatMessages.set([]);
-    this.selectedChat.set({});
+    this.store.close();
     afterNextRender(() => this.chatList().focusChat(chatId), {injector: this.injector});
   }
 
@@ -265,84 +210,10 @@ export class Main implements OnInit, OnDestroy {
       this.chatList().searchNewContact.set(false);
       afterNextRender(() => this.chatList().focusChat(undefined), {injector: this.injector});
     }
-    const chatId = this.selectedChat().id;
+    const chatId = this.store.openChatId();
     if (chatId && !screens.includes(CHAT_SCREEN + chatId)) {
       this.closeChat();
     }
-  }
-
-  protected toggleFavorite(): void {
-    const chat = this.selectedChat();
-    const chatId = chat.id;
-    if (!chatId || this.favoritePending()) {
-      return;
-    }
-    const wasFavorite = !!chat.favoritedAt;
-    const optimisticValue = wasFavorite ? undefined : new Date().toISOString();
-    this.favoritePending.set(true);
-    this.applyFavorite(chatId, optimisticValue);
-    this.chatService.setFavorite({
-      chatId,
-      body: {favorite: !wasFavorite}
-    }).subscribe({
-      next: (res) => {
-        this.applyFavorite(chatId, res.favoritedAt ?? undefined);
-        this.favoritePending.set(false);
-      },
-      error: () => {
-        this.applyFavorite(chatId, chat.favoritedAt ?? undefined);
-        this.toast.error('Could not update favorite. Try again.');
-        this.favoritePending.set(false);
-      }
-    });
-  }
-
-  private applyFavorite(chatId: string, favoritedAt: string | undefined): void {
-    this.selectedChat.update(chat => chat.id === chatId ? {...chat, favoritedAt} : chat);
-    this.chats.update(chats => chats.map(chat => chat.id === chatId ? {...chat, favoritedAt} : chat));
-  }
-
-  private getAllChatMessages(chatId: string) {
-    const before = this.chatMessages();
-    this.messageService.getMessagesByChatId({
-      'chatId': chatId,
-    }).subscribe({
-      next: (messages) => {
-        // A slow response must not replace the messages of a chat opened since.
-        if (this.selectedChat().id === chatId) {
-          const current = this.chatMessages();
-          const merged = mergeMessages(before, current, messages, this.deletedMessageIds);
-          this.keepLocalAudio(current, merged);
-          this.chatMessages.set(merged);
-        }
-      }
-    })
-  }
-
-  private keepLocalAudio(from: MessageResponse[], to: MessageResponse[]): void {
-    for (const message of from) {
-      const url = this.localAudioUrls.get(message);
-      const replacement = url && to.find(candidate => candidate.id === message.id);
-      if (replacement) {
-        this.localAudioUrls.set(replacement, url);
-      }
-    }
-  }
-
-  /** The message may already be listed, when a reload finished before its notification or response. */
-  private appendMessage(message: MessageResponse): void {
-    this.chatMessages.update(messages =>
-      message.id != null && messages.some(listed => listed.id === message.id) ? messages : [...messages, message]
-    );
-  }
-
-  private setMessagesToSeen() {
-    this.messageService.setMessagesToSeen({
-      'chatId': this.selectedChat().id as string
-    }).subscribe({
-      next: () => {
-      }
-    })
   }
 
   isSelfMessage(message: MessageResponse): boolean {
@@ -350,7 +221,7 @@ export class Main implements OnInit, OnDestroy {
   }
 
   private senderName(message: MessageResponse): string {
-    return this.isSelfMessage(message) ? 'You' : (this.selectedChat().name ?? 'Unknown');
+    return this.isSelfMessage(message) ? 'You' : (this.contactName() ?? 'Unknown');
   }
 
   protected imageButtonLabel(message: MessageResponse): string {
@@ -419,15 +290,7 @@ export class Main implements OnInit, OnDestroy {
   }
 
   protected isPinned(message: MessageResponse): boolean {
-    return message.id != null && this.pinnedMessageId() != null && this.pinnedMessageId() === message.id;
-  }
-
-  protected pinnedMessage(): MessageResponse | null {
-    const pinnedId = this.pinnedMessageId();
-    if (pinnedId == null) {
-      return null;
-    }
-    return this.chatMessages().find(message => message.id === pinnedId) ?? null;
+    return message.id != null && this.store.pinnedMessage()?.id === message.id;
   }
 
   protected pinnedSnippet(message: MessageResponse): string {
@@ -444,7 +307,7 @@ export class Main implements OnInit, OnDestroy {
   }
 
   protected jumpToPinnedMessage(): void {
-    const pinned = this.pinnedMessage();
+    const pinned = this.store.pinnedMessage();
     if (!pinned || pinned.id == null) {
       return;
     }
@@ -460,50 +323,17 @@ export class Main implements OnInit, OnDestroy {
     this.highlightTimer = setTimeout(() => this.highlightedMessageId.set(null), 1500);
   }
 
-  private applyPinnedMessageId(chatId: string | undefined, pinnedId: number | null | undefined): void {
-    if (!chatId) {
-      return;
-    }
-    const normalized = pinnedId ?? null;
-    if (this.selectedChat().id === chatId) {
-      this.pinnedMessageId.set(normalized);
-      this.selectedChat.update(chat => ({...chat, pinnedMessageId: normalized}));
-    }
-    this.chats.update(chats => chats.map(chat => chat.id === chatId ? {...chat, pinnedMessageId: normalized} : chat));
-  }
-
   protected togglePinMessage(message: MessageResponse): void {
-    const messageId = message.id;
-    if (messageId == null || this.pendingPinMessageId() != null) {
-      return;
+    if (!this.store.pinPending()) {
+      this.closeMessageMenu();
+      this.store.togglePin(message.id!);
     }
-    const chatId = this.selectedChat().id;
-    const pinning = !this.isPinned(message);
-    this.closeMessageMenu();
-    this.pendingPinMessageId.set(messageId);
-    const request = pinning
-      ? this.messageService.pinMessage({messageId})
-      : this.messageService.unpinMessage({messageId});
-    request.subscribe({
-      next: (res) => {
-        if (this.pendingPinMessageId() === messageId) {
-          this.pendingPinMessageId.set(null);
-        }
-        this.applyPinnedMessageId(res?.chatId ?? chatId, res?.pinnedMessageId ?? null);
-      },
-      error: () => {
-        if (this.pendingPinMessageId() === messageId) {
-          this.pendingPinMessageId.set(null);
-        }
-        this.toast.error(pinning ? 'Could not pin message. Try again.' : 'Could not unpin message. Try again.');
-      }
-    });
   }
 
   protected onEscape(): void {
-    if (this.deleteCandidate()) {
+    if (this.deleteCandidateId() != null) {
       this.cancelDelete();
-    } else if (this.editingMessageId() != null) {
+    } else if (this.editedMessage()) {
       this.cancelEdit();
     } else {
       this.closeMessageMenu();
@@ -511,19 +341,16 @@ export class Main implements OnInit, OnDestroy {
   }
 
   isEditing(message: MessageResponse): boolean {
-    return message.id != null && this.editingMessageId() === message.id;
+    return message.id != null && this.editedMessage()?.id === message.id;
   }
 
   protected startEdit(message: MessageResponse): void {
-    if (message.id == null) {
-      return;
-    }
-    if (this.pendingEditMessageId() === message.id) {
+    if (this.store.pendingEditId() === message.id) {
       return;
     }
     this.closeMessageMenu();
     this.editDraft = message.content ?? '';
-    this.editingMessageId.set(message.id);
+    this.editedMessage.set(message);
     setTimeout(() => {
       const textarea = this.editTextarea?.nativeElement;
       if (textarea) {
@@ -534,20 +361,18 @@ export class Main implements OnInit, OnDestroy {
   }
 
   protected isCurrentEditPending(): boolean {
-    const pendingId = this.pendingEditMessageId();
-    return pendingId != null && pendingId === this.editingMessageId();
+    const pendingId = this.store.pendingEditId();
+    return pendingId != null && pendingId === this.editedMessage()?.id;
   }
 
-  protected cancelEdit(force = false): void {
-    const editingId = this.editingMessageId();
-    if (!force && editingId != null && this.pendingEditMessageId() === editingId) {
-      return;
+  protected cancelEdit(): void {
+    if (!this.isCurrentEditPending()) {
+      this.closeEditor();
     }
-    if (editingId != null && this.pendingEditMessageId() === editingId) {
-      this.pendingEditMessageId.set(null);
-    }
-    this.editingMessageId.set(null);
-    this.editDraft = '';
+  }
+
+  private closeEditor(): void {
+    this.editedMessage.set(null);
   }
 
   protected onEditKeyDown(event: KeyboardEvent): void {
@@ -560,112 +385,32 @@ export class Main implements OnInit, OnDestroy {
   }
 
   protected saveEdit(): void {
-    const messageId = this.editingMessageId();
-    if (messageId == null || this.pendingEditMessageId() === messageId) {
+    const message = this.editedMessage();
+    if (!message || this.isCurrentEditPending() || !this.editDraft.trim()) {
       return;
     }
-    const draft = this.editDraft;
-    if (!draft.trim()) {
-      return;
+    if (this.editDraft === message.content) {
+      this.closeEditor();
+    } else {
+      this.store.editMessage(message.id!, this.editDraft);
     }
-    const messages = this.chatMessages();
-    const index = messages.findIndex(message => message.id === messageId);
-    if (index < 0) {
-      this.cancelEdit(true);
-      return;
-    }
-    if (draft === messages[index].content) {
-      this.cancelEdit(true);
-      return;
-    }
-    const chatId = this.selectedChat().id;
-    const wasLast = index === messages.length - 1;
-    this.pendingEditMessageId.set(messageId);
-    this.messageService.editMessage({
-      messageId,
-      body: {content: draft}
-    }).subscribe({
-      next: (res) => {
-        if (this.pendingEditMessageId() === messageId) {
-          this.pendingEditMessageId.set(null);
-        }
-        const newContent = res?.content ?? draft;
-        const editedAt = res?.editedAt;
-        this.chatMessages.update(current => current.map(message =>
-          message.id === messageId ? {...message, content: newContent, editedAt} : message
-        ));
-        if (wasLast && chatId && this.selectedChat().id === chatId) {
-          this.selectedChat.update(chat => ({...chat, lastMessage: newContent, lastMessageTime: new Date().toString()}));
-          this.updateChatPreview(chatId, newContent, false);
-        }
-        if (this.editingMessageId() === messageId) {
-          this.cancelEdit(true);
-        }
-      },
-      error: () => {
-        if (this.pendingEditMessageId() === messageId) {
-          this.pendingEditMessageId.set(null);
-        }
-        this.toast.error('Could not edit message. Try again.');
-      }
-    });
   }
 
   protected openDeleteConfirm(message: MessageResponse): void {
     this.closeMessageMenu();
-    this.deleteCandidate.set(message);
+    this.deleteCandidateId.set(message.id!);
     setTimeout(() => this.deleteCancelButton?.nativeElement.focus({preventScroll: true}), 0);
   }
 
   protected cancelDelete(): void {
-    this.deleteCandidate.set(null);
+    this.deleteCandidateId.set(null);
   }
 
   protected confirmDelete(): void {
-    const candidate = this.deleteCandidate();
-    const messageId = candidate?.id;
-    if (!candidate || messageId == null) {
-      return;
+    const messageId = this.deleteCandidateId();
+    if (messageId != null) {
+      this.store.deleteMessage(messageId);
     }
-    const chatId = this.selectedChat().id;
-    const index = this.chatMessages().findIndex(message => message.id === messageId);
-    const removed = index >= 0 ? this.chatMessages()[index] : null;
-    const wasPinned = this.pinnedMessageId() === messageId;
-    this.deleteCandidate.set(null);
-    this.deletedMessageIds.add(messageId);
-    if (removed) {
-      this.chatMessages.update(messages => messages.filter(message => message.id !== messageId));
-      if (wasPinned && this.selectedChat().id === chatId) {
-        this.applyPinnedMessageId(chatId, null);
-      }
-    }
-    this.messageService.deleteMessage({messageId}).subscribe({
-      next: () => {
-        if (this.selectedChat().id === chatId) {
-          this.getAllChats();
-        }
-      },
-      error: (error: any) => {
-        if (error?.status === 404) {
-          return;
-        }
-        this.deletedMessageIds.delete(messageId);
-        if (removed && this.selectedChat().id === chatId) {
-          this.chatMessages.update(messages => {
-            if (messages.some(message => message.id === messageId)) {
-              return messages;
-            }
-            const restored = [...messages];
-            restored.splice(Math.min(index, restored.length), 0, removed);
-            return restored;
-          });
-          if (wasPinned) {
-            this.applyPinnedMessageId(chatId, messageId);
-          }
-        }
-        this.toast.error('Could not delete message. Try again.');
-      }
-    });
   }
 
   private shouldOpenMenuAbove(event: MouseEvent, message: MessageResponse): boolean {
@@ -693,68 +438,12 @@ export class Main implements OnInit, OnDestroy {
     if (file) {
       // Without this, picking the same file again would not fire a change event.
       (target as HTMLInputElement).value = '';
-      const chatId = this.selectedChat().id;
-      if (!chatId) {
-        return;
-      }
-      if (file.size > MAX_IMAGE_BYTES) {
-        this.toast.error(IMAGE_TOO_LARGE_MESSAGE);
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (reader.result) {
-          const mediaLines = reader.result.toString().split(',')[1] ?? '';
-          if (!isSupportedImage(mediaLines)) {
-            this.toast.error(UNSUPPORTED_IMAGE_MESSAGE);
-            return;
-          }
-          this.messageService.uploadMessage({
-            chatId,
-            body: {
-              file: file
-            }
-          }).subscribe({
-            next: (res) => {
-              this.updateChatPreview(chatId, 'Attachment', false);
-              if (this.selectedChat().id !== chatId) {
-                return;
-              }
-              const message: MessageResponse = {
-                id: res?.id,
-                senderId: this.getSenderId(),
-                recipientId: this.getRecipientId(),
-                content: 'Attachment',
-                type: "IMAGE",
-                state: "SENT",
-                media: mediaLines,
-                createdAt: new Date().toString()
-              };
-              this.appendMessage(message);
-            },
-            error: (error) => {
-              this.toast.error(error?.status === 400 ? UNSUPPORTED_IMAGE_MESSAGE : IMAGE_SEND_FAILED_MESSAGE);
-            }
-          })
-        }
-      }
-      reader.onerror = () => this.toast.error(IMAGE_SEND_FAILED_MESSAGE);
-      reader.readAsDataURL(file);
+      this.store.sendImage(file);
     }
   }
 
   protected formatRecordingTimer(ms: number): string {
     return formatRecordingTimerUtil(ms);
-  }
-
-  protected localAudioUrl(message: MessageResponse): string | null {
-    return this.localAudioUrls.get(message) ?? null;
-  }
-
-  private revokeLocalAudioUrls(): void {
-    this.localAudioObjectUrls.forEach(url => URL.revokeObjectURL(url));
-    this.localAudioObjectUrls.clear();
-    this.localAudioUrls = new WeakMap<object, string>();
   }
 
   protected async startRecording(): Promise<void> {
@@ -784,7 +473,7 @@ export class Main implements OnInit, OnDestroy {
     this.accumulatedMs = 0;
     this.recordedBlob = null;
     this.sendOnStop = false;
-    this.capturedChatId = this.selectedChat().id as string;
+    this.recordedFor = this.store.openChat();
     this.mediaStream = stream;
     let recorder: MediaRecorder;
     try {
@@ -847,12 +536,12 @@ export class Main implements OnInit, OnDestroy {
     const recorder = this.mediaRecorder;
     if (this.recordingState() === 'limit' && this.recordedBlob && (!recorder || recorder.state === 'inactive')) {
       const blob = this.recordedBlob;
-      const chatId = this.capturedChatId;
+      const chat = this.recordedFor;
       this.recordedBlob = null;
       this.recordingState.set('idle');
       this.recordingElapsedMs.set(0);
       this.accumulatedMs = 0;
-      this.uploadRecordedVoice(blob, chatId);
+      this.sendRecording(chat, blob);
       return;
     }
     this.sendOnStop = true;
@@ -864,12 +553,12 @@ export class Main implements OnInit, OnDestroy {
       }
     } else if (this.recordedBlob) {
       const blob = this.recordedBlob;
-      const chatId = this.capturedChatId;
+      const chat = this.recordedFor;
       this.recordedBlob = null;
       this.recordingState.set('idle');
       this.recordingElapsedMs.set(0);
       this.accumulatedMs = 0;
-      this.uploadRecordedVoice(blob, chatId);
+      this.sendRecording(chat, blob);
     }
   }
 
@@ -940,7 +629,7 @@ export class Main implements OnInit, OnDestroy {
     const blob = new Blob(this.recordedChunks, {type: this.recorderMimeType});
     const wasState = this.recordingState();
     const shouldSend = this.sendOnStop;
-    const chatId = this.capturedChatId;
+    const chat = this.recordedFor;
     this.cleanupRecording();
     if (shouldSend) {
       this.sendOnStop = false;
@@ -948,7 +637,7 @@ export class Main implements OnInit, OnDestroy {
       this.recordingState.set('idle');
       this.recordingElapsedMs.set(0);
       this.accumulatedMs = 0;
-      this.uploadRecordedVoice(blob, chatId);
+      this.sendRecording(chat, blob);
     } else if (wasState === 'limit') {
       this.recordedBlob = blob;
     } else {
@@ -959,42 +648,10 @@ export class Main implements OnInit, OnDestroy {
     }
   }
 
-  private uploadRecordedVoice(blob: Blob, chatId: string | undefined): void {
-    if (!chatId) {
-      this.toast.error('Could not send voice message. Try again.');
-      return;
+  private sendRecording(chat: ChatResponse | undefined, audio: Blob): void {
+    if (chat) {
+      this.store.sendVoice(chat, audio);
     }
-    const file = new File([blob], 'voice-message.webm', {type: blob.type});
-    this.messageService.uploadMessage({
-      chatId,
-      messageType: 'AUDIO',
-      body: {file}
-    }).subscribe({
-      next: (res) => {
-        if (this.selectedChat().id === chatId) {
-          const message: MessageResponse = {
-            id: res?.id,
-            content: 'Voice message',
-            type: 'AUDIO',
-            state: 'SENT',
-            senderId: this.getSenderId(),
-            recipientId: this.getRecipientId(),
-            createdAt: new Date().toString()
-          };
-          this.appendMessage(message);
-          const url = URL.createObjectURL(blob);
-          this.localAudioObjectUrls.add(url);
-          this.localAudioUrls.set(message, url);
-          this.selectedChat.update((chat) => {
-            return {...chat, lastMessage: 'Voice message', lastMessageTime: new Date().toString()};
-          });
-        }
-        this.updateChatPreview(chatId, 'Voice message', false);
-      },
-      error: () => {
-        this.toast.error('Could not send voice message. Try again.');
-      }
-    });
   }
 
   protected onSelectEmoji(selectedEmoji: any) {
@@ -1004,7 +661,7 @@ export class Main implements OnInit, OnDestroy {
   }
 
   protected onMessageInput(value: string) {
-    const chatId = this.selectedChat().id;
+    const chatId = this.store.openChatId();
     if (chatId && value.trim()) {
       this.typing.userTyped(chatId);
     }
@@ -1020,229 +677,33 @@ export class Main implements OnInit, OnDestroy {
   }
 
   protected onClick() {
-    this.setMessagesToSeen()
+    this.store.markSeen();
   }
 
-  protected sendMessage() {
-    if (this.recordingState() !== 'idle') {
+  protected async sendMessage(): Promise<void> {
+    const content = this.messageContent;
+    if (this.recordingState() !== 'idle' || !content) {
       return;
     }
-    if (this.messageContent) {
-      const messageRequest: MessageRequest = {
-        chatId: this.selectedChat().id,
-        senderId: this.getSenderId(),
-        recipientId: this.getRecipientId(),
-        content: this.messageContent,
-        messageType: "TEXT"
-      }
-      const sentContent = this.messageContent;
-      const chatId = messageRequest.chatId as string;
-      this.messageService.saveMessage({
-        body: messageRequest
-      }).subscribe({
-        next: (res) => {
-          if (this.selectedChat().id !== chatId) {
-            // The user went back to the list, or to another chat, before the response.
-            this.updateChatPreview(chatId, sentContent, false);
-            if (this.messageContent === sentContent) {
-              this.messageContent = '';
-            }
-            return;
-          }
-          const message: MessageResponse = {
-            id: res?.id,
-            senderId: this.getSenderId(),
-            recipientId: this.getRecipientId(),
-            content: sentContent,
-            type: "TEXT",
-            state: "SENT",
-            createdAt: new Date().toString()
-          }
-          this.selectedChat.update((chat) => {
-            return {...chat, lastMessage: this.messageContent, lastMessageTime: new Date().toString()};
-          });
-          this.updateChatPreview(this.selectedChat().id as string, this.messageContent, false);
-          this.appendMessage(message);
-          this.messageContent = '';
-          this.showEmojis.set(false);
-        }
-      })
-    }
-  }
-
-  private getSenderId(): string {
-    if (this.selectedChat().senderId === this.keycloakService.userId) {
-      return this.selectedChat().senderId as string;
-    }
-    return this.selectedChat().recipientId as string;
-  }
-
-  private getRecipientId(): string {
-    if (this.selectedChat().senderId === this.keycloakService.userId) {
-      return this.selectedChat().recipientId as string;
-    }
-    return this.selectedChat().senderId as string;
-  }
-
-  /** Notifications sent while disconnected are lost, so fetch what they would have changed. */
-  private reloadAfterReconnect(): void {
-    this.getAllChats();
-    const chatId = this.selectedChat().id;
-    if (chatId) {
-      this.getAllChatMessages(chatId);
-    }
-  }
-
-  private handleNotification(notification: ChatEvent) {
-    if (!notification) return;
-    if (notification.type === 'TYPING') {
+    const chatId = this.store.openChatId();
+    if (!await this.store.sendText(content)) {
       return;
     }
-    if (notification.type === 'DELETED') {
-      this.handleDeletedNotification(notification);
-      return;
-    }
-    if (notification.type === 'EDIT') {
-      this.handleEditedNotification(notification);
-      return;
-    }
-    if (notification.type === 'PIN' || notification.type === 'UNPIN') {
-      this.handlePinNotification(notification);
-      return;
-    }
-    if (this.selectedChat() && this.selectedChat().id === notification.chatId) {
-      switch (notification.type) {
-        case 'MESSAGE':
-        case 'IMAGE':
-        case 'AUDIO':
-          const message: MessageResponse = {
-            id: notification.messageId,
-            senderId: notification.senderId,
-            recipientId: notification.recipientId,
-            content: notification.content,
-            type: notification.messageType,
-            media: notification.media,
-            createdAt: new Date().toString()
-          };
-          const lastMessage = this.previewTextFor(notification);
-          this.selectedChat.update(chat => ({...chat, lastMessage, lastMessageTime: new Date().toString()}));
-          this.updateChatPreview(notification.chatId as string, lastMessage, false);
-          this.appendMessage(message);
-          break;
-        case 'SEEN':
-          this.chatMessages.update(messages =>
-            messages.map(message => ({...message, state: 'SEEN'}))
-          );
-          break;
-
-      }
-    } else {
-      // DELETED is handled (and returns) above, so it can never reach this branch and create a phantom chat.
-      if (notification.type !== 'SEEN') {
-        const lastMessage = this.previewTextFor(notification);
-        const exists = this.chats().some(chat => chat.id === notification.chatId);
-        if (exists) {
-          this.updateChatPreview(notification.chatId as string, lastMessage, true);
-        } else if (notification.type === 'MESSAGE' || notification.type === 'AUDIO') {
-          const newChat: ChatResponse = {
-            id: notification.chatId,
-            senderId: notification.senderId,
-            recipientId: notification.recipientId,
-            lastMessage: this.previewTextFor(notification),
-            name: notification.chatName,
-            unreadCount: 1,
-            lastMessageTime: new Date().toString()
-          };
-          this.chats.update((chats) => [newChat, ...chats]);
-        }
-      }
+    if (this.store.openChatId() === chatId) {
+      this.messageContent = '';
+      this.showEmojis.set(false);
+    } else if (this.messageContent === content) {
+      // The user went back to the list, or to another chat, before the answer.
+      this.messageContent = '';
     }
   }
 
-  private handleEditedNotification(notification: EditEvent): void {
-    const messageId = notification.messageId;
-    if (this.selectedChat()?.id === notification.chatId && messageId != null) {
-      const index = this.chatMessages().findIndex(message => message.id === messageId);
-      if (index < 0) {
-        // Not loaded yet. A running request may have read it before the edit.
-        this.getAllChatMessages(notification.chatId as string);
-        return;
-      }
-      const wasLast = index === this.chatMessages().length - 1;
-      if (this.editingMessageId() === messageId) {
-        this.cancelEdit(true);
-      }
-      this.chatMessages.update(messages => messages.map(message =>
-        message.id === messageId
-          ? {...message, content: notification.content ?? message.content, editedAt: notification.editedAt}
-          : message
-      ));
-      if (wasLast && notification.content != null) {
-        this.selectedChat.update(chat => ({...chat, lastMessage: notification.content, lastMessageTime: new Date().toString()}));
-        this.updateChatPreview(notification.chatId as string, notification.content, false);
-      }
-    } else {
-      this.getAllChats();
-    }
-  }
-
-  private handlePinNotification(notification: PinEvent | UnpinEvent): void {
-    const pinnedId = notification.type === 'PIN'
-      ? (notification.pinnedMessageId ?? notification.messageId ?? null)
-      : (notification.pinnedMessageId ?? null);
-    this.applyPinnedMessageId(notification.chatId, pinnedId);
-  }
-
-  private handleDeletedNotification(notification: DeletedEvent): void {
-    const messageId = notification.messageId;
-    if (messageId != null) {
-      this.deletedMessageIds.add(messageId);
-    }
-    if (this.openMenuMessageId() != null && this.openMenuMessageId() === messageId) {
-      this.closeMessageMenu();
-    }
-    if (this.deleteCandidate()?.id != null && this.deleteCandidate()?.id === messageId) {
-      this.cancelDelete();
-    }
-    if (this.editingMessageId() != null && this.editingMessageId() === messageId) {
-      this.cancelEdit(true);
-    }
-    if (this.selectedChat()?.id === notification.chatId && messageId != null) {
-      if (this.pinnedMessageId() === messageId) {
-        this.applyPinnedMessageId(notification.chatId, null);
-      }
-      const existed = this.chatMessages().some(message => message.id === messageId);
-      if (!existed) {
-        return;
-      }
-      this.chatMessages.update(messages => messages.filter(message => message.id !== messageId));
-      this.getAllChats();
-    } else {
-      this.getAllChats();
-    }
-  }
-
-  private previewTextFor(notification: NewMessageEvent): string | undefined {
-    if (notification.type === 'IMAGE') {
-      return 'Attachment';
-    }
-    if (notification.type === 'AUDIO') {
-      return 'Voice message';
-    }
-    return notification.content;
-  }
-
-  private updateChatPreview(chatId: string, lastMessage: string | undefined, incrementUnread: boolean): void {
-    this.chats.update(chats => chats.map(chat =>
-      chat.id === chatId
-        ? {
-          ...chat,
-          lastMessage,
-          lastMessageTime: new Date().toString(),
-          unreadCount: incrementUnread ? (chat.unreadCount ?? 0) + 1 : chat.unreadCount
-        }
-        : chat
-    ));
+  /** Holds the id of a message for as long as that message is in the conversation. */
+  private whileListed(): WritableSignal<number | null> {
+    return linkedSignal<MessageResponse[], number | null>({
+      source: this.store.messages,
+      computation: (messages, previous) => messages.find(message => message.id === previous?.value)?.id ?? null
+    });
   }
 
   private extractFileFromTarget(target: EventTarget | null): File | null {

@@ -15,12 +15,12 @@
     </nav>
 
     <aside class="list-panel">
-      <app-chat-list [chats]="chats()" [selectedChatId]="selectedChat().id"
+      <app-chat-list [chats]="store.chats()" [selectedChatId]="store.openChatId()"
                      [typingChats]="typing.chatIds()" [fullPreviews]="phone.isPhone()"
                      (chatSelected)="chatSelected($event)"></app-chat-list>
     </aside>
 
-    @if (selectedChat().id) {
+    @if (store.openChat(); as chat) {
       <section class="chat-panel" aria-label="Active conversation">
         <header class="chat-header">
           @if (phone.isPhone()) {
@@ -31,19 +31,19 @@
           }
           <span class="avatar"><img src="user.png" alt=""></span>
           <div class="participant-copy">
-            <h2 #chatHeading tabindex="-1">{{ selectedChat().name }}</h2>
-            @if (selectedChat().recipientOnline) {
+            <h2 #chatHeading tabindex="-1">{{ chat.name }}</h2>
+            @if (chat.recipientOnline) {
               <span class="participant-status"><span class="presence-dot online"></span>Online</span>
             } @else {
               <span class="participant-status"><span class="presence-dot offline"></span>Offline</span>
             }
           </div>
           <button class="icon-button favorite-button" type="button"
-                  [attr.aria-label]="selectedChat().favoritedAt ? 'Remove from favorites' : 'Add to favorites'"
-                  [title]="selectedChat().favoritedAt ? 'Remove from favorites' : 'Add to favorites'"
-                  [attr.aria-pressed]="!!selectedChat().favoritedAt"
-                  [disabled]="favoritePending()" (click)="toggleFavorite()">
-            @if (selectedChat().favoritedAt) {
+                  [attr.aria-label]="chat.favoritedAt ? 'Remove from favorites' : 'Add to favorites'"
+                  [title]="chat.favoritedAt ? 'Remove from favorites' : 'Add to favorites'"
+                  [attr.aria-pressed]="!!chat.favoritedAt"
+                  [disabled]="store.favoritePending()" (click)="store.toggleFavorite()">
+            @if (chat.favoritedAt) {
               <i class="fa-solid fa-star is-favorite" aria-hidden="true"></i>
             } @else {
               <i class="fa-regular fa-star" aria-hidden="true"></i>
@@ -51,7 +51,7 @@
           </button>
         </header>
 
-        @if (pinnedMessage(); as pinned) {
+        @if (store.pinnedMessage(); as pinned) {
           <button class="pinned-banner" type="button" (click)="jumpToPinnedMessage()"
                   [attr.aria-label]="'Jump to pinned message: ' + pinnedSnippet(pinned)">
             <span class="pinned-icon" aria-hidden="true">
@@ -72,7 +72,7 @@
 
         <div #scrollableDiv class="message-stream" [appStickToBottom]="streamContent" tabindex="-1" aria-live="polite" (click)="closeMessageMenu()">
           <div #streamContent>
-          @for (message of chatMessages(); track message.id ?? $index) {
+          @for (message of store.messages(); track message.id ?? $index) {
             <article class="message-row" [class.self-message]="isSelfMessage(message)" [attr.id]="message.id != null ? 'message-' + message.id : null" [attr.data-message-id]="message.id">
               <div class="message-bubble" [class.has-open-menu]="isMenuFor(message)" [class.has-media]="message.type !== 'TEXT' && message.type !== 'AUDIO' && !!message.media" [class.pinned-highlight]="highlightedMessageId() === message.id">
                 @if (isEditing(message)) {
@@ -91,7 +91,7 @@
                 } @else if (message.type === 'TEXT') {
                   <span class="message-content">{{ message.content }}</span>
                 } @else if (message.type === 'AUDIO') {
-                  <app-voice-bubble [message]="message" [localUrl]="localAudioUrl(message)"
+                  <app-voice-bubble [message]="message" [localUrl]="store.localAudioUrl(message)"
                                     [sent]="isSelfMessage(message)"/>
                 } @else if (message.media) {
                   @if (failedImageIds().has(message.id)) {
@@ -158,7 +158,7 @@
               </div>
             </article>
           }
-          @if (typing.chatIds().has(selectedChat().id!)) {
+          @if (typing.chatIds().has(chat.id!)) {
             <article class="message-row typing-row" aria-label="Typing">
               <div class="message-bubble typing-bubble" aria-hidden="true">
                 <span class="typing-dot"></span>
@@ -258,7 +258,7 @@
     }
   </section>
 
-  @if (deleteCandidate()) {
+  @if (deleteCandidateId() != null) {
     <div class="delete-modal-backdrop" (click)="cancelDelete()">
       <div class="delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-message-title"
            aria-describedby="delete-message-description" (click)="$event.stopPropagation()"
