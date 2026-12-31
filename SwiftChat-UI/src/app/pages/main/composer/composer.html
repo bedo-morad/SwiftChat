@@ -22,7 +22,7 @@
     <input #messageBox class="message-input" type="text" aria-label="Message"
            placeholder="Write a message" (input)="changeText(messageBox.value)"
            (keydown)="sendOnEnter($event)">
-    @if (draft()) {
+    @if (canSend()) {
       <button class="send-button" type="button" aria-label="Send message" title="Send"
               (click)="sendText()">
         <i class="fas fa-paper-plane" aria-hidden="true"></i>

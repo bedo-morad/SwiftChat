@@ -49,6 +49,8 @@ export class Composer {
     return this.drafts.text(this.chatId());
   }
 
+  protected readonly canSend = computed(() => this.draft().trim() !== '');
+
   protected changeText(text: string): void {
     this.drafts.set(this.chatId(), text);
     if (text.trim()) {
@@ -70,7 +72,7 @@ export class Composer {
   protected async sendText(): Promise<void> {
     const chatId = this.chatId();
     const text = this.draft();
-    if (!text) {
+    if (!this.canSend()) {
       return;
     }
     this.drafts.set(chatId, '');

@@ -82,6 +82,19 @@ describe('Main page: composer', () => {
       expect(page.findButton('Record a voice message')).toBeUndefined();
     });
 
+    it('is not sent when it is only whitespace, which offers a voice message too', async () => {
+      await page.type(' \t ');
+      await page.press('Enter', page.messageBox);
+      expect(page.messageApi.saveMessage).not.toHaveBeenCalled();
+      expect(page.findButton('Send message')).toBeUndefined();
+      expect(page.findButton('Record a voice message')).toBeDefined();
+    });
+
+    it('is sent exactly as typed', async () => {
+      await page.send('  on my   way ');
+      expect(page.messageApi.saveMessage.mock.lastCall![0].body.content).toBe('  on my   way ');
+    });
+
     it('is not sent by other keys', async () => {
       await page.type('on my way');
       await page.press('a', page.messageBox);
