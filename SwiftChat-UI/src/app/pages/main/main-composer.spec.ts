@@ -357,6 +357,15 @@ describe('Main page: composer', () => {
     expect(page.find('emoji-mart')).toBeNull();
   });
 
+  it('keeps an emoji when a key is pressed before the page is rendered again', async () => {
+    await page.type('hi ');
+    await page.click('Choose an emoji');
+    page.get('emoji-mart [aria-label$=", smile"]').click();
+    await withoutRendering();
+    await page.type(`${page.messageBox.value}!`);
+    expect(page.messageBox.value).toBe('hi 😄!');
+  });
+
   it('tells the other person that the user is typing when an emoji is added', async () => {
     await page.click('Choose an emoji');
     await page.click(page.get('emoji-mart [aria-label$=", smile"]'));

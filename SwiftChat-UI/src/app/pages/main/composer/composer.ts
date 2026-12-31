@@ -59,6 +59,7 @@ export class Composer {
 
   protected addEmoji({emoji}: EmojiEvent): void {
     this.changeText(this.draft() + emoji.native);
+    this.showDraft();
   }
 
   protected sendOnEnter(event: KeyboardEvent): void {
