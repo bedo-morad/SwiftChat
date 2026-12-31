@@ -128,13 +128,15 @@
 }
 
 @media (max-width: 620px) {
-  .message-bubble,
-  .message-bubble.has-media { max-width: 84%; }
+  .message-bubble { max-width: 84%; }
 
   .message-meta { font-size: 0.72rem; }
 
   // Images get the width instead of the bubble's padding.
-  .message-bubble.has-media { padding: 5px 5px 6px; }
+  .message-bubble.has-media {
+    max-width: min(332px, 84%); // The 320px image with this padding and the border.
+    padding: 5px 5px 6px;
+  }
   .has-media > .message-meta { margin: 5px 6px 0; }
 
   // A quiet icon with a 44px touch area, instead of a 44px circle in every bubble.
