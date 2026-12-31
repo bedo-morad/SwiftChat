@@ -1,4 +1,4 @@
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { ChatResponse } from '../../services/models/chat-response';
 import { MessageResponse } from '../../services/models/message-response';
@@ -174,6 +174,16 @@ describe('Main page: live connection', () => {
       await page.browserBack();
       await answer(theirs(1), theirs(2));
       expect(page.find('.chat-panel')).toBeNull();
+    });
+
+    it('says once that reloading failed, and keeps what is on screen', async () => {
+      await openAda(theirs(1));
+      page.chatApi.getChatsByRecipientId.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      page.messageApi.getMessagesByChatId.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      await page.reconnect();
+      expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Could not load new messages. Try again.');
+      expect(page.messages).toEqual(['text 1']);
+      expect(page.chatNames).toEqual(['Ada Lovelace', 'Alan Turing']);
     });
 
     it('applies a pin changed while offline and shows no unread badge for the open chat', async () => {

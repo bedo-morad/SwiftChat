@@ -43,6 +43,14 @@ describe('Main page: chats', () => {
       expect(page.chatNames).toEqual(['Ada Lovelace']);
     });
 
+    it('says so when the chats cannot be loaded', async () => {
+      await open();
+      page.chatApi.getChatsByRecipientId.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      await page.reload();
+      expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Could not load conversations. Try again.');
+      expect(page.chatNames).toEqual([]);
+    });
+
     it('offers account settings and logging out', async () => {
       await open();
       await page.click('Open account settings');
@@ -90,6 +98,19 @@ describe('Main page: chats', () => {
       answer.next([theirs(51, 'from Alan')]);
       await page.settle();
       expect(page.messages).toEqual(['from Alan']);
+    });
+
+    it('says so when the messages cannot be loaded, and loads them when the chat is selected again', async () => {
+      await open();
+      page.messageApi.getMessagesByChatId.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      await page.openChat('Ada Lovelace');
+      expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Could not load messages. Try again.');
+      expect(page.openChatName).toBe('Ada Lovelace');
+      expect(page.messages).toEqual([]);
+
+      await page.openChat('Ada Lovelace');
+      expect(page.messages).toEqual(['mine', 'theirs']);
+      expect(page.toast.error).toHaveBeenCalledOnce();
     });
 
     it('keeps the messages on screen when the same chat is selected again', async () => {

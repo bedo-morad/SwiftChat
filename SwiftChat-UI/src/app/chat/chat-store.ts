@@ -54,7 +54,7 @@ export class ChatStore implements OnDestroy {
     this.socket.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => this.apply(event));
     this.socket.reconnected.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.reload());
     this.socket.connect();
-    this.loadChats();
+    this.loadChats(() => this.toast.error('Could not load conversations. Try again.'));
   }
 
   ngOnDestroy(): void {
@@ -70,7 +70,7 @@ export class ChatStore implements OnDestroy {
       this.conversation.clear();
     }
     this.chatList.open(chat);
-    this.loadMessages(chatId);
+    this.loadMessages(chatId, () => this.toast.error('Could not load messages. Try again.'));
     this.markSeen();
   }
 
@@ -218,28 +218,40 @@ export class ChatStore implements OnDestroy {
     return this.conversation.localAudioUrl(message);
   }
 
-  private loadChats(): void {
+  /** @param onError not given after a live event, whose lost change the next load brings */
+  private loadChats(onError = () => {}): void {
     const before = this.chats();
-    this.chatService.getChatsByRecipientId().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(loaded =>
-      this.chatList.merge(before, loaded));
+    this.chatService.getChatsByRecipientId().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: loaded => this.chatList.merge(before, loaded),
+      error: onError
+    });
   }
 
-  private loadMessages(chatId: string): void {
+  /** @param onError see `loadChats`. Not called once the chat is no longer open. */
+  private loadMessages(chatId: string, onError = () => {}): void {
     const before = this.messages();
-    this.messageService.getMessagesByChatId({chatId}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(loaded => {
-      // A slow answer must not replace the messages of a chat opened since.
-      if (this.openChatId() === chatId) {
-        this.conversation.merge(before, loaded);
-      }
+    // A slow answer must not replace the messages of a chat opened since.
+    const isOpen = () => this.openChatId() === chatId;
+    this.messageService.getMessagesByChatId({chatId}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: loaded => isOpen() && this.conversation.merge(before, loaded),
+      error: () => isOpen() && onError()
     });
   }
 
   /** Events sent while disconnected are lost, so fetch what they would have changed. */
   private reload(): void {
-    this.loadChats();
+    // Without a message, the user would not know that something is missing. One is enough.
+    let failed = false;
+    const onError = () => {
+      if (!failed) {
+        failed = true;
+        this.toast.error('Could not load new messages. Try again.');
+      }
+    };
+    this.loadChats(onError);
     const chatId = this.openChatId();
     if (chatId) {
-      this.loadMessages(chatId);
+      this.loadMessages(chatId, onError);
     }
   }
 

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of, Subject, throwError } from 'rxjs';
+import { config, of, Subject, throwError } from 'rxjs';
 
 import { stubChatApi, stubKeycloak, stubMessageApi } from '../pages/main/api-stubs.testing';
 import { ADA, ALAN, Incoming, ME, mine, theirs } from '../pages/main/test-data.testing';
@@ -153,6 +153,35 @@ describe('ChatStore', () => {
       store.close();
       slow.next([mine(1)]);
       expect(ids()).toEqual([]);
+    });
+  });
+
+  describe('a load that fails', () => {
+    const failure = () => throwError(() => new Error('fail'));
+
+    it('is not reported when a live event caused it, because the next one repeats it', () => {
+      const unhandled = vi.fn();
+      config.onUnhandledError = unhandled;
+      store.open(ADA);
+      chatApi.getChatsByRecipientId.mockReturnValueOnce(failure());
+      receive({ type: 'DELETED', chatId: 'chat-2', messageId: 99 });
+      messageApi.getMessagesByChatId.mockReturnValueOnce(failure());
+      receive({ type: 'EDIT', messageType: 'TEXT', chatId: 'chat-1', messageId: 98, content: 'new', editedAt: '' });
+      vi.runAllTimers();
+      config.onUnhandledError = null;
+
+      expect(toast).not.toHaveBeenCalled();
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(store.chats()).toHaveLength(2);
+      expect(ids()).toEqual([1, 2, 3]);
+    });
+
+    it('is not reported for the messages of a chat that was left meanwhile', () => {
+      const slow = hold(messageApi.getMessagesByChatId);
+      store.open(ADA);
+      store.open(ALAN);
+      slow.error(new Error('fail'));
+      expect(toast).not.toHaveBeenCalled();
     });
   });
 
