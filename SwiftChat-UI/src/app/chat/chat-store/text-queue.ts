@@ -22,10 +22,15 @@ export class TextQueue {
     }
     const queue = [text];
     this.queues.set(chatId, queue);
-    while (queue.length && await send(queue[0])) {
-      queue.shift();
+    try {
+      while (queue.length && await send(queue[0])) {
+        queue.shift();
+      }
+    } catch (error) {
+      console.error(error); // A bug. The texts are returned like after any other failure.
+    } finally {
+      this.queues.delete(chatId);
     }
-    this.queues.delete(chatId);
     return queue;
   }
 }
