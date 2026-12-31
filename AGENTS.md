@@ -1,5 +1,12 @@
 # SwiftChat: instructions for coding agents
 
+## All code
+
+- **Build only what the task asks for, in its simplest form.** Options, settings and fallbacks wait until something needs them. Giving a named part of the page its own component is not extra; the frontend rules below ask for it.
+- **Every changed line belongs to the task.** Remove what your own change left unused. Report other problems you notice and leave them as they are.
+- **A bug fix starts with a test that fails because of the bug.**
+- **Moved code and changed behaviour go in separate PRs.**
+
 ## Frontend (`SwiftChat-UI`)
 
 Before you write or review frontend code, load two skills: `angular-style-guide` (splitting, folders, names) and `angular-developer` (how to use Angular). Without them, read <https://angular.dev/style-guide> and <https://github.com/angular/skills>. Where they disagree, the order is: this file, the style guide, `angular-developer`.
