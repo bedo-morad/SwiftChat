@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { ToastService } from '../../../utils/toast/toast-service';
-import { FakeMicrophone, stubVoiceApis } from '../voice.testing';
+import { FakeMicrophone, FakeRecorder, stubVoiceApis } from '../voice.testing';
 import { selectRecorderMimeType, VoiceRecorder } from './voice-recorder';
 
 /** Races and the microphone. What a user sees is covered by the recording spec of the main page. */
@@ -62,6 +62,33 @@ describe('VoiceRecorder', () => {
     await recorder.start();
     await textOf(recorder.finish());
     expect(microphone.isOn).toBe(false);
+  });
+
+  describe('when the browser fails to stop', () => {
+    beforeEach(() => {
+      vi.spyOn(FakeRecorder.prototype, 'stop').mockImplementation(() => { throw new Error('fail'); });
+      return recorder.start();
+    });
+
+    it('returns what it has when it is finished, with the microphone off', async () => {
+      const audio = recorder.finish();
+      expect(recorder.state()).toBe('idle');
+      expect(microphone.isOn).toBe(false);
+      expect(await textOf(audio)).toBe('1');
+    });
+
+    it('is free again after a cancel, with the microphone off', () => {
+      recorder.cancel();
+      expect(recorder.state()).toBe('idle');
+      expect(microphone.isOn).toBe(false);
+    });
+
+    it('can still be finished at the limit, with the microphone off', async () => {
+      vi.advanceTimersByTime(30 * 60 * 1000);
+      expect(recorder.state()).toBe('stopped');
+      expect(microphone.isOn).toBe(false);
+      expect(await textOf(recorder.finish())).toMatch(/^1\.+$/);
+    });
   });
 
   it('returns the whole recording when it is finished right at the limit', async () => {

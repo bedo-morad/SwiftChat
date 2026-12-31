@@ -20,6 +20,7 @@ interface Recording {
   readonly recorder: MediaRecorder;
   /** All of it, once the recorder has stopped. The microphone is off by then. */
   readonly audio: Promise<Blob>;
+  stop(): void;
 }
 
 /**
@@ -105,7 +106,7 @@ export class VoiceRecorder implements OnDestroy {
     if (!recording) {
       return null;
     }
-    stop(recording);
+    recording.stop();
     return recording.audio;
   }
 
@@ -113,7 +114,7 @@ export class VoiceRecorder implements OnDestroy {
   cancel(): void {
     this.attempt++;
     if (this.recording) {
-      stop(this.recording);
+      this.recording.stop();
       // The recorder does so as well, but a moment later.
       turnOff(this.recording.microphone);
     }
@@ -130,7 +131,7 @@ export class VoiceRecorder implements OnDestroy {
     }
     this.elapsed.set(Date.now() - this.startedAt);
     if (this.elapsed() >= LIMIT_MS) {
-      stop(this.recording!);
+      this.recording!.stop();
       this.waitForUser('Maximum length reached — recording stopped');
     }
   }
@@ -165,21 +166,28 @@ export function selectRecorderMimeType(isSupported: (mimeType: string) => boolea
 function record(microphone: MediaStream, mimeType: string): Recording {
   const recorder = new MediaRecorder(microphone, {mimeType, audioBitsPerSecond: BITS_PER_SECOND});
   const chunks: Blob[] = [];
+  let finish!: () => void;
   const audio = new Promise<Blob>(resolve => {
-    recorder.ondataavailable = ({data}) => chunks.push(data);
-    recorder.onstop = () => {
+    finish = () => {
       turnOff(microphone);
       resolve(new Blob(chunks, {type: mimeType}));
     };
   });
+  recorder.ondataavailable = ({data}) => chunks.push(data);
+  recorder.onstop = finish;
   recorder.start(TICK_MS);
-  return {microphone, recorder, audio};
-}
 
-function stop({recorder}: Recording): void {
-  if (recorder.state !== 'inactive') {
-    recorder.stop();
-  }
+  const stop = () => {
+    if (recorder.state === 'inactive') {
+      return;
+    }
+    try {
+      recorder.stop();
+    } catch {
+      finish(); // With what there is, because the browser will not report the end.
+    }
+  };
+  return {microphone, recorder, audio, stop};
 }
 
 function turnOff(microphone: MediaStream): void {
