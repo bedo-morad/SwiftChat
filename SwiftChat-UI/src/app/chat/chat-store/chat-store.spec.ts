@@ -432,9 +432,9 @@ describe('ChatStore', () => {
   it('reports a text that could not be sent, and adds nothing', async () => {
     store.open(ADA);
     messageApi.saveMessage.mockReturnValueOnce(throwError(() => new Error('fail')));
-    expect(await store.sendText('hello')).toBe(false);
+    expect(await store.sendText('hello')).toEqual(['hello']);
     expect(ids()).toEqual([1, 2, 3]);
-    expect(await store.sendText('hello')).toBe(true);
+    expect(await store.sendText('hello')).toEqual([]);
     expect(ids()).toEqual([1, 2, 3, 77]);
   });
 
@@ -442,20 +442,24 @@ describe('ChatStore', () => {
     const requests = () => messageApi.saveMessage.mock.calls.map(([{ body }]) => body.content);
 
     it('are sent one after another in each chat, without waiting for other chats', async () => {
-      const [ada1, ada2, alan1] = [1, 2, 3].map(() => new Subject<MessageResponse>());
-      messageApi.saveMessage.mockImplementation(({ body }) =>
-        ({ 'ada 1': ada1, 'ada 2': ada2, 'alan 1': alan1 })[body.content!] ?? of({ id: 99 }));
+      const answers = [1, 2, 3].map(() => new Subject<MessageResponse>());
+      const texts = ['ada 1', 'ada 2', 'alan 1'];
+      messageApi.saveMessage.mockImplementation(({ body }) => answers[texts.indexOf(body.content!)]);
+      const answer = async (text: string, id: number) => {
+        answers[texts.indexOf(text)].next({ id });
+        await vi.advanceTimersByTimeAsync(0);
+      };
       store.open(ADA);
-      const sent = [store.sendText('ada 1'), store.sendText('ada 2')];
+      void store.sendText('ada 1');
+      void store.sendText('ada 2');
       store.open(ALAN);
-      sent.push(store.sendText('alan 1'));
+      void store.sendText('alan 1');
       expect(requests()).toEqual(['ada 1', 'alan 1']);
 
-      ada1.next({ id: 81 });
+      await answer('ada 1', 81);
       expect(requests()).toEqual(['ada 1', 'alan 1', 'ada 2']);
-      ada2.next({ id: 82 });
-      alan1.next({ id: 83 });
-      expect(await Promise.all(sent)).toEqual([true, true, true]);
+      await answer('ada 2', 82);
+      await answer('alan 1', 83);
       expect(ids()).toEqual([21, 83]);
       expect(listed('chat-1')?.lastMessage).toBe('ada 2');
     });
@@ -465,9 +469,9 @@ describe('ChatStore', () => {
       const first = hold<MessageResponse>(messageApi.saveMessage);
       const sent = [store.sendText('one'), store.sendText('two')];
       first.error(new Error('fail'));
-      expect(await Promise.all(sent)).toEqual([false, false]);
+      expect(await Promise.all(sent)).toEqual([['one', 'two'], []]);
       expect(toast).toHaveBeenCalledOnce();
-      expect(await store.sendText('three')).toBe(true);
+      expect(await store.sendText('three')).toEqual([]);
       expect(requests()).toEqual(['one', 'three']);
     });
   });
@@ -510,9 +514,15 @@ describe('ChatStore', () => {
       expect(store.messages().map(({ state }) => state)).toEqual(['SEEN', 'SENT']);
     });
 
-    it.each(['is answered', 'fails'])('loads the messages once for several, when the last one %s', async last => {
-      const answers = Array.from({ length: 5 }, () => hold<MessageResponse>(messageApi.saveMessage));
-      const sent = answers.map((_, index) => store.sendText(`text ${80 + index}`));
+    /** Unlike texts, voice messages are not sent one after another. */
+    const sendVoice = () => {
+      const answer = hold<MessageResponse>(messageApi.uploadMessage);
+      store.sendVoice(ADA, new Blob(['audio']));
+      return answer;
+    };
+
+    it.each(['is answered', 'fails'])('loads the messages once for several, when the last one %s', last => {
+      const answers = Array.from({ length: 5 }, sendVoice);
       seen();
       serverHas(...answers.map((_, index) => mine(80 + index, undefined, { state: 'SEEN' })));
       messageApi.getMessagesByChatId.mockClear();
@@ -524,7 +534,6 @@ describe('ChatStore', () => {
       } else {
         answers[4].next({ id: 84 });
       }
-      await Promise.all(sent);
       expect(messageApi.getMessagesByChatId).toHaveBeenCalledOnce();
       expect(store.messages().every(({ state }) => state === 'SEEN')).toBe(true);
     });
@@ -541,21 +550,17 @@ describe('ChatStore', () => {
       expect(messageApi.getMessagesByChatId).not.toHaveBeenCalled();
     });
 
-    it('loads nothing when the chat was left, but does when it was left and opened again', async () => {
-      const first = hold<MessageResponse>(messageApi.saveMessage);
-      const second = hold<MessageResponse>(messageApi.saveMessage);
-      const sent = [store.sendText('one'), store.sendText('two')];
+    it('loads nothing when the chat was left, but does when it was left and opened again', () => {
+      const [first, second] = [sendVoice(), sendVoice()];
       store.open(ALAN);
       seen();
       messageApi.getMessagesByChatId.mockClear();
       first.next({ id: 77 });
-      await sent[0];
       expect(messageApi.getMessagesByChatId).not.toHaveBeenCalled();
 
       store.open(ADA);
       serverHas(mine(77, 'one', { state: 'SEEN' }), mine(78, 'two', { state: 'SEEN' }));
       second.next({ id: 78 });
-      await sent[1];
       expect(lastState()).toBe('SEEN');
     });
   });

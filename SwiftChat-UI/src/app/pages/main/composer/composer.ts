@@ -90,8 +90,9 @@ export class Composer {
     this.drafts.set(chatId, '');
     this.showDraft();
     this.showEmojis.set(false);
-    if (!await this.store.sendText(text)) {
-      this.drafts.putBack(chatId, text);
+    const unsent = await this.store.sendText(text);
+    if (unsent.length) {
+      this.drafts.putBack(chatId, unsent);
       this.showDraft();
     }
   }

@@ -191,16 +191,17 @@ export class ChatStore implements OnDestroy {
 
   /**
    * Sends a text to the open chat, once those sent to it before have arrived. The result is
-   * false when it was not sent, because it failed or one before it did.
+   * what could not be sent, see `TextQueue`.
    */
-  async sendText(content: string): Promise<boolean> {
+  async sendText(content: string): Promise<string[]> {
     const chat = this.openChat();
     if (!chat) {
-      return false;
+      return [content];
     }
-    const sending = this.textQueue.add(chat.id!, () => this.messageSender.text(chat, content));
-    const sent = this.showWhenSent(chat, sending);
-    return await firstValueFrom(sent, {defaultValue: null}) !== null;
+    return this.textQueue.add(chat.id!, content, async text => {
+      const sent = this.showWhenSent(chat, this.messageSender.text(chat, text));
+      return await firstValueFrom(sent, {defaultValue: null}) !== null;
+    });
   }
 
   /** Sends an image to the open chat. */
