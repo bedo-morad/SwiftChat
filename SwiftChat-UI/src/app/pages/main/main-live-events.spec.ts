@@ -148,6 +148,12 @@ describe('Main page: live events', () => {
       }
     });
 
+    it('keeps the time of the last message in the chat list when it is edited', async () => {
+      await page.receive(EDIT_OF_THEIRS);
+      expect(page.preview('Ada Lovelace')).toBe('edited elsewhere');
+      expect(page.listTime('Ada Lovelace')).toBe('10:00');
+    });
+
     it('closes the editor when the message is edited elsewhere', async () => {
       await page.choose('Edit', 'mine');
       await page.receive({

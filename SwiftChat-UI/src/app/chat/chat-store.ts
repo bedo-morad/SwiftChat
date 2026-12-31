@@ -305,8 +305,9 @@ export class ChatStore implements OnDestroy {
 
   private applyEdit(messageId: number, content: string, editedAt: string | undefined): void {
     this.conversation.edit(messageId, content, editedAt);
-    if (this.messages().at(-1)?.id === messageId) {
-      this.chatList.update(this.openChatId(), {lastMessage: content, lastMessageTime: new Date().toString()});
+    const last = this.messages().at(-1);
+    if (last?.id === messageId) {
+      this.chatList.update(this.openChatId(), {lastMessage: content, lastMessageTime: last.createdAt});
     }
   }
 

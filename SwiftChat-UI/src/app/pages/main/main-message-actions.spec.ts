@@ -230,6 +230,13 @@ describe('Main page: message actions', () => {
       expect(page.preview('Ada Lovelace')).toBe('updated preview');
     });
 
+    it('keeps the time of the last message in the chat list when it is edited', async () => {
+      await draft('second', 'updated');
+      await page.click('Save');
+      expect(page.preview('Ada Lovelace')).toBe('updated');
+      expect(page.listTime('Ada Lovelace')).toBe('10:00');
+    });
+
     it('saves with Enter, but not with Shift and Enter', async () => {
       await draft('first', 'via enter');
       expect((await page.press('Enter', page.editor, { shiftKey: true })).defaultPrevented).toBe(false);
