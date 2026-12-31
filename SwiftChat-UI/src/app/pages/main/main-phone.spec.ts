@@ -211,6 +211,17 @@ describe('Main page on phones', () => {
     expect(page.messageBox.value).toBe('for Ada');
   });
 
+  it('puts a text that could not be sent back in its chat, also when that was closed meanwhile', async () => {
+    const answer = new Subject<MessageResponse>();
+    page.messageApi.saveMessage.mockReturnValueOnce(answer);
+    await open('Ada Lovelace');
+    await page.send('on my way');
+    await goBack();
+    answer.error({ status: 500 });
+    await open('Ada Lovelace');
+    expect(page.messageBox.value).toBe('on my way');
+  });
+
   it('stops a recording when leaving, without sending it', async () => {
     await open('Ada Lovelace');
     await page.click('Record a voice message');

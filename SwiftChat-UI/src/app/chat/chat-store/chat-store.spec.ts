@@ -438,6 +438,40 @@ describe('ChatStore', () => {
     expect(ids()).toEqual([1, 2, 3, 77]);
   });
 
+  describe('several texts', () => {
+    const requests = () => messageApi.saveMessage.mock.calls.map(([{ body }]) => body.content);
+
+    it('are sent one after another in each chat, without waiting for other chats', async () => {
+      const [ada1, ada2, alan1] = [1, 2, 3].map(() => new Subject<MessageResponse>());
+      messageApi.saveMessage.mockImplementation(({ body }) =>
+        ({ 'ada 1': ada1, 'ada 2': ada2, 'alan 1': alan1 })[body.content!] ?? of({ id: 99 }));
+      store.open(ADA);
+      const sent = [store.sendText('ada 1'), store.sendText('ada 2')];
+      store.open(ALAN);
+      sent.push(store.sendText('alan 1'));
+      expect(requests()).toEqual(['ada 1', 'alan 1']);
+
+      ada1.next({ id: 81 });
+      expect(requests()).toEqual(['ada 1', 'alan 1', 'ada 2']);
+      ada2.next({ id: 82 });
+      alan1.next({ id: 83 });
+      expect(await Promise.all(sent)).toEqual([true, true, true]);
+      expect(ids()).toEqual([21, 83]);
+      expect(listed('chat-1')?.lastMessage).toBe('ada 2');
+    });
+
+    it('are not sent when one before them fails, but the next one is', async () => {
+      store.open(ADA);
+      const first = hold<MessageResponse>(messageApi.saveMessage);
+      const sent = [store.sendText('one'), store.sendText('two')];
+      first.error(new Error('fail'));
+      expect(await Promise.all(sent)).toEqual([false, false]);
+      expect(toast).toHaveBeenCalledOnce();
+      expect(await store.sendText('three')).toBe(true);
+      expect(requests()).toEqual(['one', 'three']);
+    });
+  });
+
   describe('when a message is seen before the answer to sending it', () => {
     const GIF = new File(['GIF89a'], 'photo.gif', { type: 'image/gif' });
     const seen = (chatId = 'chat-1') => receive({ type: 'SEEN', chatId });

@@ -16,4 +16,9 @@ export class Drafts {
   set(chatId: string, text: string): void {
     this.texts.update(texts => new Map(texts).set(chatId, text));
   }
+
+  /** Puts a text that could not be sent in front of what was typed since. */
+  putBack(chatId: string, text: string): void {
+    this.set(chatId, [text, this.text(chatId)].filter(Boolean).join(' '));
+  }
 }

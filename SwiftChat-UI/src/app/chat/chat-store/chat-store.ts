@@ -13,6 +13,7 @@ import {Conversation} from './conversation';
 import {LoadedChats} from './loaded-chats';
 import {MessageSender} from './message-sender';
 import {SeenMarker} from './seen-marker';
+import {TextQueue} from './text-queue';
 
 /**
  * The chats, the open chat and its messages. Everything that changes them goes through
@@ -30,6 +31,7 @@ export class ChatStore implements OnDestroy {
 
   private readonly loadedChats = new LoadedChats();
   private readonly conversation = new Conversation();
+  private readonly textQueue = new TextQueue();
   private readonly seenMarker = new SeenMarker(this.loadedChats.openChatId);
 
   readonly chats = this.loadedChats.list;
@@ -187,13 +189,17 @@ export class ChatStore implements OnDestroy {
     });
   }
 
-  /** Sends a text to the open chat. The result is false when that failed. */
+  /**
+   * Sends a text to the open chat, once those sent to it before have arrived. The result is
+   * false when it was not sent, because it failed or one before it did.
+   */
   async sendText(content: string): Promise<boolean> {
     const chat = this.openChat();
     if (!chat) {
       return false;
     }
-    const sent = this.showWhenSent(chat, this.messageSender.text(chat, content));
+    const sending = this.textQueue.add(chat.id!, () => this.messageSender.text(chat, content));
+    const sent = this.showWhenSent(chat, sending);
     return await firstValueFrom(sent, {defaultValue: null}) !== null;
   }
 

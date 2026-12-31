@@ -1,5 +1,4 @@
-import {Component, computed, effect, inject, signal, untracked} from '@angular/core';
-import {FormsModule} from '@angular/forms';
+import {afterRenderEffect, Component, computed, effect, ElementRef, inject, signal, untracked, viewChild} from '@angular/core';
 import {PickerComponent} from '@ctrl/ngx-emoji-mart';
 import {EmojiEvent} from '@ctrl/ngx-emoji-mart/ngx-emoji';
 import {ChatStore} from '../../../chat/chat-store/chat-store';
@@ -13,7 +12,7 @@ import {VoiceRecorderBar} from './voice-recorder-bar/voice-recorder-bar';
 /** The bar below the conversation, for sending texts, images and voice messages to the open chat. */
 @Component({
   selector: 'app-composer',
-  imports: [FormsModule, PickerComponent, VoiceRecorderBar],
+  imports: [PickerComponent, VoiceRecorderBar],
   templateUrl: './composer.html',
   styleUrl: './composer.scss',
   providers: [VoiceRecorder],
@@ -24,6 +23,9 @@ export class Composer {
   protected readonly phone = inject(PhoneNavigation);
   private readonly drafts = inject(Drafts);
   protected readonly recorder = inject(VoiceRecorder);
+
+  /** Not there while recording. */
+  private readonly messageBox = viewChild<ElementRef<HTMLInputElement>>('messageBox');
 
   /** The page shows the composer only while a chat is open. */
   private readonly chatId = computed(() => this.store.openChatId()!);
@@ -37,6 +39,9 @@ export class Composer {
       this.chatId();
       untracked(() => this.recorder.cancel());
     });
+    // A binding of [value] would compare the draft with the one it wrote last, and miss that
+    // the box has another text by now.
+    afterRenderEffect({write: () => this.showDraft()});
   }
 
   /** The unsent text of the open chat. */
@@ -61,12 +66,18 @@ export class Composer {
     }
   }
 
+  /** The box is free at once for the next text. If this one can't be sent, it comes back. */
   protected async sendText(): Promise<void> {
     const chatId = this.chatId();
     const text = this.draft();
-    if (text && await this.store.sendText(text)) {
-      this.drafts.set(chatId, '');
-      this.showEmojis.set(false);
+    if (!text) {
+      return;
+    }
+    this.drafts.set(chatId, '');
+    this.showDraft(); // Without waiting for the next render: a key may be pressed before it.
+    this.showEmojis.set(false);
+    if (!await this.store.sendText(text)) {
+      this.drafts.putBack(chatId, text);
     }
   }
 
@@ -79,7 +90,10 @@ export class Composer {
     }
   }
 
-  protected async startRecording(): Promise<void> {
+  protected async startRecording(click: MouseEvent): Promise<void> {
+    if (click.detail > 1) {
+      return; // A double click on Send. Its second click lands here, because this button took the place.
+    }
     this.recordedFor = this.store.openChat();
     if (await this.recorder.start()) {
       this.showEmojis.set(false);
@@ -91,6 +105,15 @@ export class Composer {
     const audio = await this.recorder.finish();
     if (chat && audio) {
       this.store.sendVoice(chat, audio);
+    }
+  }
+
+  private showDraft(): void {
+    const box = this.messageBox()?.nativeElement;
+    const draft = this.draft();
+    // Writing the same text again would move the cursor.
+    if (box && box.value !== draft) {
+      box.value = draft;
     }
   }
 }

@@ -19,9 +19,8 @@
       <emoji-mart class="emojis-panel" [set]="'apple'" [style]="phone.isPhone() ? {width: '100%'} : {}" title="Pick an emoji"
                   emoji="smile" (emojiClick)="addEmoji($event)"></emoji-mart>
     }
-    <input class="message-input" type="text" aria-label="Message"
-           placeholder="Write a message" [ngModel]="draft()"
-           (ngModelChange)="changeText($event)"
+    <input #messageBox class="message-input" type="text" aria-label="Message"
+           placeholder="Write a message" (input)="changeText(messageBox.value)"
            (keydown)="sendOnEnter($event)">
     @if (draft()) {
       <button class="send-button" type="button" aria-label="Send message" title="Send"
@@ -30,7 +29,7 @@
       </button>
     } @else {
       <button class="icon-button future-microphone" type="button"
-              aria-label="Record a voice message" title="Voice message" (click)="startRecording()">
+              aria-label="Record a voice message" title="Voice message" (click)="startRecording($event)">
         <i class="fas fa-microphone" aria-hidden="true"></i>
       </button>
     }

@@ -119,8 +119,127 @@ describe('Main page: composer', () => {
     });
   });
 
+  describe('while a text is being sent', () => {
+    const sentTexts = () => page.messageApi.saveMessage.mock.calls.map(([{ body }]) => body.content);
+
+    it('the box is empty, and a second Enter sends nothing', async () => {
+      const answer = answerTo(page.messageApi.saveMessage);
+      await page.type('hello');
+      await page.press('Enter', page.messageBox);
+      expect(page.messageBox.value).toBe('');
+      await page.press('Enter', page.messageBox);
+      await answer(77);
+      expect(sentTexts()).toEqual(['hello']);
+      expect(page.messages).toEqual(['mine', 'theirs', 'hello']);
+    });
+
+    it('what is typed stays, and can be sent, but only after the first text has arrived', async () => {
+      const first = answerTo(page.messageApi.saveMessage);
+      const second = answerTo(page.messageApi.saveMessage);
+      await page.send('first');
+      await page.send('second');
+      await page.type('third');
+      expect(sentTexts()).toEqual(['first']);
+
+      await first(77);
+      expect(sentTexts()).toEqual(['first', 'second']);
+      expect(page.messageBox.value).toBe('third');
+      await second(78);
+      expect(page.messages).toEqual(['mine', 'theirs', 'first', 'second']);
+      expect(page.messageBox.value).toBe('third');
+    });
+
+    it('an emoji can be added to the next one', async () => {
+      const answer = answerTo(page.messageApi.saveMessage);
+      await page.send('hello');
+      await page.click('Choose an emoji');
+      await page.click(page.get('emoji-mart [aria-label$=", smile"]'));
+      await answer(77);
+      expect(page.messageBox.value).toBe('😄');
+      expect(page.find('emoji-mart')).not.toBeNull();
+    });
+
+    it('nothing is mixed up by keys that are pressed before the page is rendered again', async () => {
+      const box = page.messageBox;
+      const input = (text: string) => {
+        box.value += text;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      const enter = () => box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      input('hello');
+      enter();
+      enter();
+      await page.settle();
+      expect(box.value).toBe('');
+
+      input('one');
+      enter();
+      input('two');
+      await page.settle();
+      expect(box.value).toBe('two');
+      expect(sentTexts()).toEqual(['hello', 'one']);
+    });
+
+    it('a double click on Send does not start a recording with the microphone button that takes its place', async () => {
+      await page.type('hello');
+      const click = (detail: number) => page.get('.composer > button:last-child')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+      click(1);
+      await page.settle();
+      expect(page.findButton('Record a voice message')).toBeDefined();
+      click(2);
+      await page.settle();
+      expect(page.find('.recording-bar')).toBeNull();
+      expect(page.microphone.getUserMedia).not.toHaveBeenCalled();
+    });
+  });
+
   describe('text that cannot be sent', () => {
     const fail = () => page.messageApi.saveMessage.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+    /** Holds back the next answer to a text. Call the result to let it fail. */
+    const failLater = () => {
+      const answer = new Subject<MessageResponse>();
+      page.messageApi.saveMessage.mockReturnValueOnce(answer);
+      return () => {
+        answer.error({ status: 500 });
+        return page.settle();
+      };
+    };
+
+    it('comes back in front of what was typed since', async () => {
+      const failNow = failLater();
+      await page.send('on my way');
+      await page.type('see you');
+      await failNow();
+      expect(page.messageBox.value).toBe('on my way see you');
+    });
+
+    it('comes back together with those waiting behind it, in the same order and with one notice', async () => {
+      const failNow = failLater();
+      await page.send('first');
+      await page.send('second');
+      await page.send('third');
+      await page.type('fourth');
+      await failNow();
+      expect(page.messageBox.value).toBe('first second third fourth');
+      expect(page.toast.error).toHaveBeenCalledOnce();
+      expect(page.messageApi.saveMessage).toHaveBeenCalledOnce();
+
+      await page.click('Send message');
+      expect(page.messages.at(-1)).toBe('first second third fourth');
+    });
+
+    it('comes back in its own chat when another one is open', async () => {
+      const failNow = failLater();
+      await page.send('for Ada');
+      await page.openChat('Alan Turing');
+      await page.type('for Alan');
+      await failNow();
+      expect(page.messageBox.value).toBe('for Alan');
+      expect(page.toast.error).toHaveBeenCalledOnce();
+      await page.openChat('Ada Lovelace');
+      expect(page.messageBox.value).toBe('for Ada');
+    });
 
     it('is still in the box, and the user is told', async () => {
       fail();
