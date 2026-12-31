@@ -1,6 +1,6 @@
 import {signal} from '@angular/core';
 import {MessageResponse} from '../../services/models/message-response';
-import {insertById, mergeMessages} from './merge-messages';
+import {insertById, mergeMessages, SendingText} from './merge-messages';
 import {ShownMessage} from './shown-message';
 
 /**
@@ -31,12 +31,11 @@ export class Conversation {
 
   /**
    * @param before the messages when the request for `loaded` started
-   * @param sending the text of this chat that is on its way to the server
-   * @param newestId the newest message of this chat that was known when the request for `sending` started
+   * @param sending the text of this chat that is on its way
    */
-  merge(before: ShownMessage[], loaded: MessageResponse[], sending?: ShownMessage, newestId?: number): void {
+  merge(before: ShownMessage[], loaded: MessageResponse[], sending?: SendingText): void {
     const goneIds = new Set([...this.deletedIds, ...this.hiddenIds]);
-    this.list.update(current => mergeMessages(before, current, loaded, goneIds, sending, newestId));
+    this.list.update(current => mergeMessages(before, current, loaded, goneIds, sending));
   }
 
   /**

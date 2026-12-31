@@ -12,6 +12,7 @@ import {ChatEvent, DeletedEvent, EditEvent, NewMessageEvent, SeenEvent} from '..
 import {ChatSocket} from '../chat-socket';
 import {Conversation} from './conversation';
 import {LoadedChats} from './loaded-chats';
+import {SendingText} from './merge-messages';
 import {MessageSender} from './message-sender';
 import {SeenMarker} from './seen-marker';
 import {ShownMessage} from './shown-message';
@@ -21,8 +22,8 @@ interface RunningSends {
   count: number;
   /** The chat was seen meanwhile. */
   chatSeen: boolean;
-  /** The newest message of the chat that was known when the request for the current text started. */
-  newestId?: number;
+  /** The one on its way. Left out when no message of the chat is known, as an older one could pass for it. */
+  text?: SendingText;
 }
 
 /**
@@ -224,14 +225,16 @@ export class ChatStore implements OnDestroy {
     const sends = this.sendStarted(chat.id!);
     try {
       const newText = {...this.messageSender.unsentText(chat, content), key: `text-${++this.textCount}`};
+      // Of the last text sent, for those that waited behind it: the chat may have been left by then.
+      let previousId: number | undefined;
       const unsent = await this.textQueue.add(chat.id!, newText, async text => {
-        if (this.openChatId() === chat.id) {
-          sends.newestId = this.conversation.messages().at(-1)?.id ?? sends.newestId;
-        }
+        const lastShown = this.openChatId() === chat.id ? this.conversation.messages().at(-1) : undefined;
+        const newestId = lastShown?.id ?? previousId;
+        sends.text = newestId === undefined ? undefined : {text, newestId};
         const sending = this.showWhenSent(chat, this.messageSender.text(chat, text));
         const sent = await firstValueFrom(sending, {defaultValue: null});
-        // For the next text, whose request can start after the chat was left.
-        sends.newestId = sent?.id ?? sends.newestId;
+        sends.text = undefined;
+        previousId = sent?.id;
         return sent !== null;
       });
       return unsent.map(text => text.content!);
@@ -288,8 +291,7 @@ export class ChatStore implements OnDestroy {
     this.messageService.getMessagesByChatId({chatId}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: loaded => {
         if (isOpen()) {
-          const sending = this.textQueue.texts(chatId)[0];
-          this.conversation.merge(before, loaded, sending, this.runningSends.get(chatId)?.newestId);
+          this.conversation.merge(before, loaded, this.runningSends.get(chatId)?.text);
           if (this.timesSeen !== timesSeen) {
             // The server may have read the messages just before it marked them.
             this.conversation.markSeenBy(this.keycloakService.userId);

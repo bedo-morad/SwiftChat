@@ -72,10 +72,10 @@ describe('mergeMessages', () => {
   });
 
   describe('with a text on its way to the server', () => {
-    const sending: ShownMessage = { key: 'text-1', senderId: 'me', type: 'TEXT', content: 'hello' };
+    const text: ShownMessage = { key: 'text-1', senderId: 'me', type: 'TEXT', content: 'hello' };
     const own = (id: number, content: string) => message(id, { senderId: 'me', content });
-    const keysOf = (current: MessageResponse[], loaded: MessageResponse[], newestId?: number) =>
-      mergeMessages(current, current, loaded, none, sending, newestId).map(messageKey);
+    const keysOf = (current: MessageResponse[], loaded: MessageResponse[], newestId: number) =>
+      mergeMessages(current, current, loaded, none, { text, newestId }).map(messageKey);
 
     it('gives its key to the message that the server made of it, also when others came after it', () => {
       expect(keysOf([own(1, 'hello')], [own(1, 'hello'), own(2, 'hello'), message(3)], 1)).toEqual([1, 'text-1', 3]);
@@ -87,9 +87,8 @@ describe('mergeMessages', () => {
       expect(keysOf([], [own(2, 'hello'), own(3, 'newer')], 1)).toEqual([2, 3]);
     });
 
-    it('gives its key to no message that is older than its request, or may be', () => {
+    it('gives its key to no message that is older than its request', () => {
       expect(keysOf([], [own(1, 'hello')], 1)).toEqual([1]);
-      expect(keysOf([], [own(1, 'hello')])).toEqual([1]);
     });
   });
 });
