@@ -1,4 +1,4 @@
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import { END, scrollUp } from './layout.testing';
 import { closePage, MainPage, openPage } from './main.testing';
@@ -93,13 +93,27 @@ describe('Main page: live events', () => {
       });
     });
 
-    it('shows that the other person has seen the messages', async () => {
-      const mark = () => page.message('mine').querySelector('.message-meta [aria-label]:not(button)')?.getAttribute('aria-label');
-      expect(mark()).toBe('Sent');
-      await page.receive({ type: 'SEEN', chatId: 'chat-2' });
-      expect(mark()).toBe('Sent');
-      await page.receive({ type: 'SEEN', chatId: 'chat-1' });
-      expect(mark()).toBe('Seen');
+    describe('shows with check marks', () => {
+      const mark = (message: string) =>
+        page.message(message).querySelector('.message-meta [aria-label]:not(button)')?.getAttribute('aria-label');
+
+      it('that the other person has seen the messages', async () => {
+        expect(mark('mine')).toBe('Sent');
+        await page.receive({ type: 'SEEN', chatId: 'chat-2' });
+        expect(mark('mine')).toBe('Sent');
+        await page.receive({ type: 'SEEN', chatId: 'chat-1' });
+        expect(mark('mine')).toBe('Seen');
+      });
+
+      it('that the user has seen the messages of the other person', async () => {
+        expect(mark('theirs')).toBe('Seen');
+        await page.showTab(false);
+        await page.receiveText('news', 55);
+        expect(mark('news')).toBe('Sent');
+        await page.showTab(true);
+        expect(mark('news')).toBe('Seen');
+        expect(mark('mine')).toBe('Sent');
+      });
     });
 
     it('removes a deleted message and does not reload the list for one it does not show', async () => {
@@ -112,6 +126,15 @@ describe('Main page: live events', () => {
       await page.receive({ type: 'DELETED', chatId: 'chat-1', messageId: 11 });
       expect(page.messages).toEqual(['theirs', 'news']);
       expect(reloads.calls).toHaveLength(2);
+    });
+
+    it('does not move someone who is reading old messages when a message is deleted', async () => {
+      const stream = page.get('.message-stream');
+      scrollUp(stream);
+      const { scrollTop } = stream;
+      await page.receive({ type: 'DELETED', chatId: 'chat-1', messageId: 12 });
+      expect(page.messages).toEqual(['mine']);
+      expect(stream.scrollTop).toBe(scrollTop);
     });
 
     it('closes the menu, the editor and the delete question of a deleted message', async () => {
@@ -190,6 +213,42 @@ describe('Main page: live events', () => {
       }
       await page.click('Save');
       expect(page.messages).toEqual(['draft', 'theirs', 'news']);
+    });
+
+    it('does not scroll an open editor out of view, and follows new messages again once it is closed', async () => {
+      const stream = page.get('.message-stream');
+      await page.choose('Edit', 'mine');
+      scrollUp(stream);
+      const { scrollTop } = stream;
+      await page.receiveText('news', 55);
+      expect(stream.scrollTop).toBe(scrollTop);
+
+      await page.click('Cancel');
+      expect(stream.scrollTop).toBe(scrollTop);
+      await page.receiveText('more', 56);
+      expect(stream.scrollTop).toBe(END);
+    });
+
+    it('scrolls to a text that the user sends while the editor is open, and keeps the draft', async () => {
+      await page.choose('Edit', 'mine');
+      await page.type('draft', page.editor);
+      const stream = page.get('.message-stream');
+      scrollUp(stream);
+      await page.send('on my way');
+      expect(stream.scrollTop).toBe(END);
+      expect(page.editor.value).toBe('draft');
+    });
+
+    it('leaves an open editor in view when a message arrives while a text of the user is being sent', async () => {
+      page.messageApi.saveMessage.mockReturnValueOnce(new Subject());
+      await page.choose('Edit', 'mine');
+      await page.send('on my way');
+      const stream = page.get('.message-stream');
+      scrollUp(stream);
+      const { scrollTop } = stream;
+      await page.receiveText('news', 55);
+      expect(page.messages).toEqual(['[editor]', 'theirs', 'news', 'on my way']);
+      expect(stream.scrollTop).toBe(scrollTop);
     });
 
     it('closes the editor when the message is edited elsewhere', async () => {

@@ -1,0 +1,49 @@
+<article class="message-row" [class.self-message]="own()" [attr.data-message-id]="message().id"
+         [attr.id]="message().id != null ? 'message-' + message().id : null">
+  <div #bubble class="message-bubble" [class.has-open-menu]="menu()" [class.pinned-highlight]="highlighted()"
+       [class.has-media]="message().type !== 'TEXT' && message().type !== 'AUDIO' && !!message().media">
+    @if (editing()) {
+      <app-message-editor [text]="message().content ?? ''" [saving]="saving()"
+                          (saved)="editSaved.emit($event)" (cancelled)="editCancelled.emit()"/>
+    } @else {
+      @if (message().type === 'TEXT') {
+        <span class="message-content">{{ message().content }}</span>
+      } @else if (message().type === 'AUDIO') {
+        <app-voice-bubble [message]="message()" [localUrl]="localAudioUrl()" [sent]="own()"/>
+      } @else if (message().media; as media) {
+        <app-message-image [media]="media" [sender]="sender()" [sentAt]="message().createdAt"
+                           (loaded)="imageLoaded.emit($event)" (opened)="imageOpened.emit()"/>
+      }
+      <footer class="message-meta">
+        @if (message().editedAt) {
+          <span class="message-edited">edited ·</span>
+        }
+        @if (message().id != null) {
+          <button class="message-menu-trigger" type="button" aria-label="Message actions" aria-haspopup="menu"
+                  [attr.aria-expanded]="menu() !== null" (click)="toggleMenu($event, bubble)">
+            <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
+          </button>
+        } @else {
+          <!-- Keeps the place of the button, so that the bubble does not grow once the text is sent. -->
+          <span class="message-menu-trigger placeholder" aria-hidden="true"></span>
+        }
+        <time>{{ message().createdAt | date:'HH:mm' }}</time>
+        @if (message().id == null) {
+          <span role="img" aria-label="Sending"><i class="fa-regular fa-clock" aria-hidden="true"></i></span>
+        } @else if (message().state === 'SENT') {
+          <span role="img" aria-label="Sent"><i class="fas fa-check" aria-hidden="true"></i></span>
+        } @else if (message().state === 'SEEN') {
+          <span class="seen-state" role="img" aria-label="Seen">
+            <i class="fas fa-check" aria-hidden="true"></i>
+            <i class="fas fa-check second-check" aria-hidden="true"></i>
+          </span>
+        }
+      </footer>
+    }
+    @if (menu(); as position) {
+      <app-message-menu [own]="own()" [type]="message().type" [pinned]="pinned()" [above]="position === 'above'"
+                        (editChosen)="editChosen.emit()" (pinChosen)="pinChosen.emit()"
+                        (deleteChosen)="deleteChosen.emit()"/>
+    }
+  </div>
+</article>

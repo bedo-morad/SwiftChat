@@ -1,0 +1,11 @@
+@if (failed()) {
+  <img class="message-media" [src]="url()" alt="Shared attachment">
+} @else {
+  <button class="message-image-button" type="button" aria-haspopup="dialog" [attr.aria-label]="label()"
+          (click)="opened.emit()" (keydown.enter)="ignoreHeldEnter($event)">
+    <img #image class="message-media" [src]="url()" alt="" (load)="reportSize(image)" (error)="failed.set(true)">
+    <span class="message-image-badge" aria-hidden="true">
+      <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
+    </span>
+  </button>
+}

@@ -335,6 +335,20 @@ describe('Main page: voice recording', () => {
     expect(isRecording()).toBe(false);
   });
 
+  it('plays the local copy when a reload showed the message before the answer', async () => {
+    const answer = new Subject<MessageResponse>();
+    page.messageApi.uploadMessage.mockReturnValueOnce(answer);
+    await record();
+    await page.click('Send voice message');
+    page.messageApi.getMessagesByChatId.mockReturnValueOnce(of([mine(78, 'Voice message', { type: 'AUDIO' })]));
+    await page.reconnect();
+    answer.next({ id: 78 });
+    await page.settle();
+
+    await page.click('Play voice message');
+    expect(FakeAudio.played).toEqual(['blob:1']);
+  });
+
   it('keeps playing the local copy after a reload in which the message was seen', async () => {
     await record();
     await page.click('Send voice message');

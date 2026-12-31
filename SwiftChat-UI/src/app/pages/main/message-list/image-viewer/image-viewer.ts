@@ -14,7 +14,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { detectImageType, imageDataUrl, imageFileName, imageTimeLabel } from '../../../utils/image-attachment';
+import { detectImageType, imageDataUrl, imageFileName, imageTimeLabel } from '../../../../utils/image-attachment';
 
 const DRAG_THRESHOLD_PX = 4;
 const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'];

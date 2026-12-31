@@ -70,106 +70,7 @@
           </button>
         }
 
-        <div #scrollableDiv class="message-stream" [appStickToBottom]="streamContent" tabindex="-1" aria-live="polite" (click)="closeMessageMenu()">
-          <div #streamContent>
-          @for (message of store.messages(); track message.id ?? $index) {
-            <article class="message-row" [class.self-message]="isSelfMessage(message)" [attr.id]="message.id != null ? 'message-' + message.id : null" [attr.data-message-id]="message.id">
-              <div class="message-bubble" [class.has-open-menu]="isMenuFor(message)" [class.has-media]="message.type !== 'TEXT' && message.type !== 'AUDIO' && !!message.media" [class.pinned-highlight]="highlightedMessageId() === message.id">
-                @if (isEditing(message)) {
-                  <div class="message-editor" (click)="$event.stopPropagation()">
-                    <span class="message-editor-label">EDITING</span>
-                    <textarea #editTextarea class="message-editor-input" aria-label="Edit message"
-                              placeholder="Edit message…" [(ngModel)]="editDraft"
-                              (keydown)="onEditKeyDown($event)"></textarea>
-                    <div class="message-editor-footer">
-                      <button class="message-editor-cancel" type="button" (click)="cancelEdit()"
-                              [disabled]="isCurrentEditPending()">Cancel</button>
-                      <button class="message-editor-save" type="button" (click)="saveEdit()"
-                              [disabled]="!editDraft.trim() || isCurrentEditPending()">Save</button>
-                    </div>
-                  </div>
-                } @else if (message.type === 'TEXT') {
-                  <span class="message-content">{{ message.content }}</span>
-                } @else if (message.type === 'AUDIO') {
-                  <app-voice-bubble [message]="message" [localUrl]="store.localAudioUrl(message)"
-                                    [sent]="isSelfMessage(message)"/>
-                } @else if (message.media) {
-                  @if (failedImageIds().has(message.id)) {
-                    <img class="message-media" [src]="imageDataUrl(message.media)"
-                         alt="Shared attachment">
-                  } @else {
-                    <button class="message-image-button" type="button" aria-haspopup="dialog"
-                            [attr.aria-label]="imageButtonLabel(message)" (click)="openImageViewer(message)"
-                            (keydown.enter)="ignoreHeldEnter($event)">
-                      <img class="message-media" [src]="imageDataUrl(message.media)" alt=""
-                           (load)="onImageLoad(message, $event)" (error)="onImageError(message)">
-                      <span class="message-image-badge" aria-hidden="true">
-                        <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
-                      </span>
-                    </button>
-                  }
-                }
-                @if (!isEditing(message)) {
-                <footer class="message-meta">
-                  @if (message.editedAt) {
-                    <span class="message-edited">edited ·</span>
-                  }
-                  @if (message.id != null) {
-                    <button class="message-menu-trigger" type="button" aria-label="Message actions"
-                            aria-haspopup="menu" [attr.aria-expanded]="isMenuFor(message)"
-                            (click)="toggleMessageMenu(message, $event)">
-                      <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
-                    </button>
-                  }
-                  <time>{{ message.createdAt | date:'HH:mm' }}</time>
-                  @if (message.state === 'SENT') {
-                    <span aria-label="Sent"><i class="fas fa-check" aria-hidden="true"></i></span>
-                  } @else if (message.state === 'SEEN') {
-                    <span class="seen-state" aria-label="Seen">
-                      <i class="fas fa-check" aria-hidden="true"></i>
-                      <i class="fas fa-check second-check" aria-hidden="true"></i>
-                    </span>
-                  }
-                </footer>
-                }
-                @if (isMenuFor(message)) {
-                  <div class="message-menu" [class.menu-above]="menuAbove()" [class.menu-left]="!isSelfMessage(message)" role="menu" aria-label="Message actions"
-                       (click)="$event.stopPropagation()">
-                    @if (isSelfMessage(message) && message.type === 'TEXT') {
-                      <button class="message-menu-item edit-item" type="button" role="menuitem"
-                              (click)="startEdit(message)">
-                        <i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit</span>
-                      </button>
-                      <div class="message-menu-divider" aria-hidden="true"></div>
-                    }
-                    <button class="message-menu-item pin-item" type="button" role="menuitem"
-                            (click)="togglePinMessage(message)">
-                      <i class="fa-solid fa-thumbtack" aria-hidden="true"></i><span>{{ isPinned(message) ? 'Unpin' : 'Pin' }}</span>
-                    </button>
-                    @if (isSelfMessage(message)) {
-                      <div class="message-menu-divider" aria-hidden="true"></div>
-                      <button class="message-menu-item delete-item" type="button" role="menuitem"
-                              (click)="openDeleteConfirm(message)">
-                        <i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>Delete</span>
-                      </button>
-                    }
-                  </div>
-                }
-              </div>
-            </article>
-          }
-          @if (typing.chatIds().has(chat.id!)) {
-            <article class="message-row typing-row" aria-label="Typing">
-              <div class="message-bubble typing-bubble" aria-hidden="true">
-                <span class="typing-dot"></span>
-                <span class="typing-dot"></span>
-                <span class="typing-dot"></span>
-              </div>
-            </article>
-          }
-          </div>
-        </div>
-
+        <app-message-list (deleteChosen)="openDeleteConfirm($event)"/>
         <app-composer/>
       </section>
     } @else {
@@ -197,8 +98,3 @@
     </div>
   }
 </main>
-
-<!-- Outside <main> so that Esc in the viewer never reaches its onEscape() handler. -->
-@if (openImageId(); as imageId) {
-  <app-image-viewer [images]="viewerImages()" [initialId]="imageId" (closed)="closeImageViewer()"/>
-}

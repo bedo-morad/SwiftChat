@@ -12,6 +12,7 @@ import { KeycloakService } from '../../utils/keycloak/keycloak-service';
 import { ToastService } from '../../utils/toast/toast-service';
 import { ChatSocket } from '../chat-socket';
 import { ChatStore } from './chat-store';
+import { messageKey } from './shown-message';
 
 /** Races, rollbacks and cleanup. What a user sees is covered by the specs of the main page. */
 describe('ChatStore', () => {
@@ -419,6 +420,56 @@ describe('ChatStore', () => {
     });
   });
 
+  describe('the check mark', () => {
+    const states = () => store.messages().map(({ state }) => state);
+
+    it('of a received message is "sent" until the server knows that it was seen', () => {
+      store.open(ADA);
+      const answer = hold<void>(messageApi.setMessagesToSeen);
+      receiveText(4);
+      expect(store.messages().at(-1)?.state).toBe('SENT');
+      answer.next();
+      expect(states()).toEqual(['SENT', 'SEEN', 'SENT', 'SEEN']);
+    });
+
+    it('of a received message stays when the request fails', () => {
+      messageApi.setMessagesToSeen.mockReturnValueOnce(throwError(() => new Error('fail')));
+      store.open(ADA);
+      expect(states()).toEqual(['SENT', 'SENT', 'SENT']);
+    });
+
+    it('of a received message is "seen" when the server read it just before it marked it', () => {
+      const messages = hold<MessageResponse[]>(messageApi.getMessagesByChatId);
+      store.open(ADA);
+      messages.next([mine(1), theirs(2)]);
+      expect(states()).toEqual(['SENT', 'SEEN']);
+    });
+
+    it('waits for the user when the message arrives in a hidden tab, also when an earlier request is answered then', () => {
+      store.open(ADA);
+      const answer = hold<void>(messageApi.setMessagesToSeen);
+      receiveText(4);
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      receiveText(5);
+      answer.next();
+      expect(store.messages().at(-1)?.state).toBe('SENT');
+
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(states()).toEqual(['SENT', 'SEEN', 'SENT', 'SEEN', 'SEEN']);
+    });
+
+    it('of a sent message is "seen" only when the other person has seen it, which says nothing about theirs', () => {
+      hold<void>(messageApi.setMessagesToSeen);
+      store.open(ADA);
+      expect(states()).toEqual(['SENT', 'SENT', 'SENT']);
+      const [, received] = store.messages();
+      receive({ type: 'SEEN', chatId: 'chat-1' });
+      expect(states()).toEqual(['SEEN', 'SENT', 'SEEN']);
+      expect(store.messages()[1]).toBe(received);
+    });
+  });
+
   it('does not put an edited text in the preview when a newer message arrived while saving', () => {
     store.open(ADA);
     const answer = hold<MessageResponse>(messageApi.editMessage);
@@ -473,6 +524,214 @@ describe('ChatStore', () => {
       expect(toast).toHaveBeenCalledOnce();
       expect(await store.sendText('three')).toEqual([]);
       expect(requests()).toEqual(['one', 'three']);
+    });
+  });
+
+  describe('a text that is on its way', () => {
+    const texts = () => store.messages().map(({ content }) => content);
+    /** The text without an id, as long as it is on its way. */
+    const pending = () => store.messages().filter(({ id }) => id == null).map(({ content }) => content);
+    const keys = () => store.messages().map(messageKey);
+    const answerWith = async (answer: Subject<MessageResponse>, id: number) => {
+      answer.next({ id });
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const loadsAgain = (...messages: MessageResponse[]) => {
+      messageApi.getMessagesByChatId.mockReturnValueOnce(of(messages));
+      reconnected.next();
+    };
+    let answer: Subject<MessageResponse>;
+
+    beforeEach(() => {
+      store.open(ADA);
+      answer = hold<MessageResponse>(messageApi.saveMessage);
+      void store.sendText('hello');
+    });
+
+    it('is shown at the end, and keeps its key when it is sent', async () => {
+      expect(texts()).toEqual(['text 1', 'text 2', 'text 3', 'hello']);
+      expect(pending()).toEqual(['hello']);
+      expect(listed('chat-1')?.lastMessage).toBe('Hello');
+      const before = keys();
+      await answerWith(answer, 77);
+      expect(ids()).toEqual([1, 2, 3, 77]);
+      expect(keys()).toEqual(before);
+      expect(listed('chat-1')?.lastMessage).toBe('hello');
+    });
+
+    it('has a key of its own, like each one waiting behind it', async () => {
+      const second = hold<MessageResponse>(messageApi.saveMessage);
+      void store.sendText('hello');
+      expect(pending()).toEqual(['hello', 'hello']);
+      const before = keys();
+      expect(new Set(before).size).toBe(5);
+      await answerWith(answer, 77);
+      expect(pending()).toEqual(['hello']);
+      await answerWith(second, 78);
+      expect(keys()).toEqual(before);
+      expect(ids()).toEqual([1, 2, 3, 77, 78]);
+    });
+
+    it('is there again after leaving the chat, but not in another one', async () => {
+      store.open(ALAN);
+      expect(texts()).toEqual(['text 21']);
+      store.close();
+      expect(texts()).toEqual([]);
+      store.open(ADA);
+      expect(pending()).toEqual(['hello']);
+      await answerWith(answer, 77);
+      expect(ids()).toEqual([1, 2, 3, 77]);
+    });
+
+    it('stays when the messages are loaded without it', () => {
+      loadsAgain(mine(1), theirs(2), mine(3), theirs(4));
+      expect(texts()).toEqual(['text 1', 'text 2', 'text 3', 'text 4', 'hello']);
+      expect(pending()).toEqual(['hello']);
+    });
+
+    it('is listed once, with the same key, when the messages loaded before the answer have it', async () => {
+      const key = keys().at(-1);
+      loadsAgain(mine(1), theirs(2), mine(3), mine(77, 'hello'));
+      expect(ids()).toEqual([1, 2, 3, 77]);
+      expect(keys().at(-1)).toBe(key);
+      await answerWith(answer, 77);
+      expect(ids()).toEqual([1, 2, 3, 77]);
+      expect(keys().at(-1)).toBe(key);
+    });
+
+    it('is not mistaken for the same text sent before', async () => {
+      await answerWith(answer, 77);
+      hold<MessageResponse>(messageApi.saveMessage);
+      void store.sendText('hello');
+      loadsAgain(mine(1), theirs(2), mine(3), mine(77, 'hello'));
+      expect(ids()).toEqual([1, 2, 3, 77, undefined]);
+    });
+
+    it('is listed next to the same text sent from another device meanwhile', async () => {
+      loadsAgain(mine(1), theirs(2), mine(3), mine(76, 'hello'));
+      await answerWith(answer, 77);
+      expect(ids()).toEqual([1, 2, 3, 76, 77]);
+      expect(new Set(keys()).size).toBe(5);
+    });
+
+    it('is listed in the order of the server when a message arrived before its answer', async () => {
+      receiveText(78);
+      expect(ids()).toEqual([1, 2, 3, 78, undefined]);
+      await answerWith(answer, 77);
+      expect(ids()).toEqual([1, 2, 3, 77, 78]);
+    });
+
+    it('does not replace a newer message in the chat list', async () => {
+      receiveText(78);
+      await answerWith(answer, 77);
+      expect(listed('chat-1')?.lastMessage).toBe('text 78');
+    });
+
+    it('is in the chat list once it is sent, also when its chat was left', async () => {
+      store.open(ALAN);
+      await answerWith(answer, 77);
+      expect(listed('chat-1')?.lastMessage).toBe('hello');
+    });
+
+    it.each([
+      ['while it is being deleted', () => { hold(messageApi.deleteMessage); }],
+      ['after it was deleted', () => {}],
+    ])('is not listed again by an answer that comes %s', async (_, prepare) => {
+      loadsAgain(mine(1), theirs(2), mine(3), mine(77, 'hello'));
+      prepare();
+      store.deleteMessage(77);
+      await answerWith(answer, 77);
+      expect(ids()).toEqual([1, 2, 3]);
+    });
+
+    it('is not shown as seen, and keeps its key when it was seen before the answer', async () => {
+      const key = keys().at(-1);
+      receive({ type: 'SEEN', chatId: 'chat-1' });
+      expect(store.messages().at(-1)).toMatchObject({ content: 'hello' });
+      expect(store.messages().at(-1)?.state).toBeUndefined();
+      messageApi.getMessagesByChatId.mockReturnValueOnce(of([mine(77, 'hello', { state: 'SEEN' })]));
+      await answerWith(answer, 77);
+      expect(store.messages()).toMatchObject([{ id: 77, state: 'SEEN' }]);
+      expect(keys()).toEqual([key]);
+    });
+
+    it('does not keep an edit of the last sent message out of the chat list', () => {
+      store.editMessage(3, 'edited');
+      expect(listed('chat-1')?.lastMessage).toBe('edited');
+    });
+
+    it('leaves together with those behind it when it cannot be sent', async () => {
+      void store.sendText('second');
+      expect(pending()).toEqual(['hello', 'second']);
+      answer.error(new Error('fail'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids()).toEqual([1, 2, 3]);
+    });
+  });
+
+  describe('a text with the same words as an older one, while it is on its way', () => {
+    let onServer: MessageResponse[];
+
+    beforeEach(() => {
+      onServer = [mine(1), mine(3, 'ok')];
+      messageApi.getMessagesByChatId.mockImplementation(({ chatId }) => of(chatId === 'chat-1' ? structuredClone(onServer) : [theirs(21)]));
+    });
+
+    const leaveAndReturn = () => {
+      store.open(ALAN);
+      store.open(ADA);
+    };
+    const send = (text: string) => {
+      const answer = hold<MessageResponse>(messageApi.saveMessage);
+      void store.sendText(text);
+      return async (id: number) => {
+        answer.next({ id });
+        await vi.advanceTimersByTimeAsync(0);
+      };
+    };
+    const keys = () => store.messages().map(messageKey);
+
+    it('stays when its chat is left and opened again, also after another load', async () => {
+      store.open(ADA);
+      const answer = send('ok');
+      const key = keys().at(-1);
+      leaveAndReturn();
+      expect(ids()).toEqual([1, 3, undefined]);
+      reconnected.next();
+      expect(keys()).toEqual([1, 3, key]);
+      await answer(77);
+      expect(ids()).toEqual([1, 3, 77]);
+      expect(keys()).toEqual([1, 3, key]);
+    });
+
+    it('stays when it was sent before the messages were loaded', () => {
+      const messages = hold<MessageResponse[]>(messageApi.getMessagesByChatId);
+      store.open(ADA);
+      send('ok');
+      messages.next(onServer);
+      expect(ids()).toEqual([1, 3, undefined]);
+    });
+
+    it('stays when the older one was sent just before it, and answered while another chat was open', async () => {
+      store.open(ADA);
+      const answer = send('hi');
+      send('hi');
+      store.open(ALAN);
+      await answer(77);
+      onServer.push(mine(77, 'hi'));
+      store.open(ADA);
+      expect(ids()).toEqual([1, 3, 77, undefined]);
+      expect(new Set(keys()).size).toBe(4);
+    });
+
+    it('is still found when the server has it', () => {
+      store.open(ADA);
+      send('ok');
+      const key = keys().at(-1);
+      onServer.push(mine(77, 'ok'));
+      leaveAndReturn();
+      expect(ids()).toEqual([1, 3, 77]);
+      expect(keys().at(-1)).toBe(key);
     });
   });
 

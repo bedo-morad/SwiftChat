@@ -1,13 +1,14 @@
 import {signal} from '@angular/core';
 import {MessageResponse} from '../../services/models/message-response';
-import {mergeMessages} from './merge-messages';
+import {insertById, mergeMessages, SendingText} from './merge-messages';
+import {ShownMessage} from './shown-message';
 
 /**
- * The messages of the open chat, oldest first. It keeps them right when answers arrive
+ * The sent and received messages of the open chat, oldest first. It keeps them right when answers arrive
  * late or out of order. Part of `ChatStore`, which decides which chat is open.
  */
 export class Conversation {
-  private readonly list = signal<MessageResponse[]>([]);
+  private readonly list = signal<ShownMessage[]>([]);
   readonly messages = this.list.asReadonly();
 
   // Kept so that a list requested before a deletion cannot bring the message back.
@@ -16,35 +17,43 @@ export class Conversation {
   private readonly hiddenIds = new Set<number>();
 
   /** Object URLs of voice messages sent from here, by message id. */
-  private readonly localAudioUrls = new Map<number, string>();
+  private readonly localAudioUrls = signal<ReadonlyMap<number, string>>(new Map());
 
   clear(): void {
     this.list.set([]);
-    this.localAudioUrls.forEach(url => URL.revokeObjectURL(url));
-    this.localAudioUrls.clear();
+    this.localAudioUrls().forEach(url => URL.revokeObjectURL(url));
+    this.localAudioUrls.set(new Map());
   }
 
   has(messageId: number): boolean {
     return this.list().some(message => message.id === messageId);
   }
 
-  /** @param before the messages when the request for `loaded` started */
-  merge(before: MessageResponse[], loaded: MessageResponse[]): void {
+  /**
+   * @param before the messages when the request for `loaded` started
+   * @param sending the text of this chat that is on its way
+   */
+  merge(before: ShownMessage[], loaded: MessageResponse[], sending?: SendingText): void {
     const goneIds = new Set([...this.deletedIds, ...this.hiddenIds]);
-    this.list.update(current => mergeMessages(before, current, loaded, goneIds));
+    this.list.update(current => mergeMessages(before, current, loaded, goneIds, sending));
   }
 
   /**
-   * The message may already be listed, when a reload finished before its event or answer.
+   * Adds a new message, unless a reload has listed it before its event or answer came. The user
+   * may even have deleted it since.
    *
    * @param audio the recording of a voice message sent from here, so that it plays without loading
    */
-  append(message: MessageResponse, audio?: Blob): void {
-    if (message.id == null || !this.has(message.id)) {
-      this.list.update(messages => [...messages, message]);
+  append(message: ShownMessage, audio?: Blob): void {
+    const id = message.id!;
+    if (!this.has(id) && !this.deletedIds.has(id) && !this.hiddenIds.has(id)) {
+      // `merge` gave the key away if it took the same text from another device for this one.
+      const isKeyTaken = message.key !== undefined && this.list().some(({key}) => key === message.key);
+      this.list.update(messages => insertById(messages, isKeyTaken ? {...message, key: undefined} : message));
     }
     if (audio && message.id != null) {
-      this.localAudioUrls.set(message.id, URL.createObjectURL(audio));
+      const url = URL.createObjectURL(audio);
+      this.localAudioUrls.update(urls => new Map(urls).set(message.id!, url));
     }
   }
 
@@ -53,8 +62,10 @@ export class Conversation {
       message.id === messageId ? {...message, content, editedAt} : message));
   }
 
-  markSeen(): void {
-    this.list.update(messages => messages.map(message => ({...message, state: 'SEEN'})));
+  /** Marks what this user has received. In the open chat that is everything the other one sent. */
+  markSeenBy(userId: string): void {
+    this.list.update(messages => messages.map(message =>
+      message.recipientId === userId && message.state !== 'SEEN' ? {...message, state: 'SEEN'} : message));
   }
 
   /** Removes a message that the server has deleted. */
@@ -77,18 +88,14 @@ export class Conversation {
   }
 
   /** Puts a message back in its place. */
-  restore(message: MessageResponse): void {
-    if (this.has(message.id!)) {
-      return;
+  restore(message: ShownMessage): void {
+    if (!this.has(message.id!)) {
+      this.list.update(messages => insertById(messages, message));
     }
-    const messages = [...this.list()];
-    const next = messages.findIndex(other => other.id! > message.id!);
-    messages.splice(next < 0 ? messages.length : next, 0, message);
-    this.list.set(messages);
   }
 
   localAudioUrl(message: MessageResponse): string | null {
-    return this.localAudioUrls.get(message.id!) ?? null;
+    return this.localAudioUrls().get(message.id!) ?? null;
   }
 
   private drop(messageId: number): void {

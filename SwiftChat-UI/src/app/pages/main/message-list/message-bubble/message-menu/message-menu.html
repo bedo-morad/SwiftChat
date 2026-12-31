@@ -1,0 +1,19 @@
+<!-- A click in here does not close the menu, as one beside it does. -->
+<div class="message-menu" [class.menu-above]="above()" [class.menu-left]="!own()" role="menu"
+     aria-label="Message actions" (click)="$event.stopPropagation()">
+  @if (editable()) {
+    <button class="message-menu-item edit-item" type="button" role="menuitem" (click)="editChosen.emit()">
+      <i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit</span>
+    </button>
+    <div class="message-menu-divider" aria-hidden="true"></div>
+  }
+  <button class="message-menu-item pin-item" type="button" role="menuitem" (click)="pinChosen.emit()">
+    <i class="fa-solid fa-thumbtack" aria-hidden="true"></i><span>{{ pinned() ? 'Unpin' : 'Pin' }}</span>
+  </button>
+  @if (own()) {
+    <div class="message-menu-divider" aria-hidden="true"></div>
+    <button class="message-menu-item delete-item" type="button" role="menuitem" (click)="deleteChosen.emit()">
+      <i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>Delete</span>
+    </button>
+  }
+</div>

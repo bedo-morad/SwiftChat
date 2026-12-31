@@ -309,6 +309,22 @@ describe('Main page: message actions', () => {
       expect(page.messages).toEqual(['first', 'second']);
     });
 
+    it('closes, like the menu, when the open chat is selected again', async () => {
+      await page.choose('Edit', 'first');
+      await page.toggleMenu('second');
+      await page.openChat('Ada Lovelace');
+      expect(page.messages).toEqual(['first', 'second']);
+      expect(page.menuItems).toEqual([]);
+    });
+
+    it('stays open when it is clicked, which closes the menu of another message', async () => {
+      await draft('first', 'draft');
+      await page.toggleMenu('second');
+      await page.click(page.editor);
+      expect(page.editor.value).toBe('draft');
+      expect(page.menuItems).toEqual([]);
+    });
+
     it('is possible again after switching chats while saving', async () => {
       page.messageApi.editMessage.mockReturnValueOnce(new Subject());
       await draft('first', 'updated');

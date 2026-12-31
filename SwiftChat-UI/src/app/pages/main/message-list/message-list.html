@@ -1,0 +1,23 @@
+<div #stream class="message-stream" [appStickToBottom]="content" tabindex="-1" aria-live="polite" (click)="closeMenu()">
+  <div #content>
+    @for (message of store.messages(); track messageKey(message)) {
+      <app-message-bubble [message]="message" [own]="isOwn(message)" [sender]="senderName(message)"
+                          [pinned]="isPinned(message)" [highlighted]="highlightedId() === message.id"
+                          [menu]="menuOf(message)" [editing]="isEditing(message)" [saving]="isSavingEdit()"
+                          [localAudioUrl]="store.localAudioUrl(message)"
+                          (menuToggled)="toggleMenu(message, $event)" (editChosen)="startEdit(message)"
+                          (pinChosen)="togglePin(message)" (deleteChosen)="askToDelete(message)"
+                          (editSaved)="store.editMessage(message.id!, $event)" (editCancelled)="cancelEdit()"
+                          (imageLoaded)="rememberImageSize(message, $event)" (imageOpened)="openImage(message)"/>
+    }
+    @if (isTyping()) {
+      <app-typing-bubble/>
+    }
+  </div>
+</div>
+
+@if (openImageId(); as imageId) {
+  <!-- Esc closes only the viewer. The page around it would also close an open editor or menu. -->
+  <app-image-viewer [images]="viewerImages()" [initialId]="imageId" (closed)="closeImageViewer()"
+                    (keydown.escape)="$event.stopPropagation()"/>
+}
