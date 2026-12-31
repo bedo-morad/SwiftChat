@@ -1,5 +1,6 @@
 import {afterRenderEffect, Component, computed, ElementRef, inject, linkedSignal, OnDestroy, output, signal, untracked, viewChild} from '@angular/core';
 import {ChatStore} from '../../../chat/chat-store/chat-store';
+import {messageKey} from '../../../chat/chat-store/shown-message';
 import {TypingTracker} from '../../../chat/typing-tracker';
 import {MessageResponse} from '../../../services/models/message-response';
 import {KeycloakService} from '../../../utils/keycloak/keycloak-service';
@@ -56,12 +57,14 @@ export class MessageList implements OnDestroy {
   private highlightTimer: ReturnType<typeof setTimeout> | undefined;
   /** New messages do not scroll the conversation before this time. Another chat starts afresh. */
   private readonly stayUntil = linkedSignal({source: this.store.openChatId, computation: () => 0});
-  /** Changes when another chat is opened or a message comes or goes, but not when one is seen, edited or pinned. */
+  /** Changes when another chat is opened or a message comes or goes, but not when one is sent, seen, edited or pinned. */
   private readonly listedMessages = computed(() => {
     const messages = this.store.messages();
-    return [this.store.openChatId(), messages.length, messages.at(-1)?.id].join('|');
+    const last = messages.at(-1);
+    return [this.store.openChatId(), messages.length, last && messageKey(last)].join('|');
   });
 
+  protected readonly messageKey = messageKey;
   protected readonly isTyping = computed(() => this.typing.chatIds().has(this.store.openChatId()!));
 
   protected readonly openImageId = signal<number | null>(null);

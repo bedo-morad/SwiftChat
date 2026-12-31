@@ -14,6 +14,7 @@ import {VoiceBubble} from './voice-bubble/voice-bubble';
   styleUrl: './message-bubble.scss',
 })
 export class MessageBubble {
+  /** Without an `id`, it is a text that is still being sent. */
   readonly message = input.required<MessageResponse>();
   /** Sent by the user. */
   readonly own = input.required<boolean>();

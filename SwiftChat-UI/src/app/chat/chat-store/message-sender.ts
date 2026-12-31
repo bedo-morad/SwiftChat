@@ -6,6 +6,7 @@ import {MessageService} from '../../services/services/message.service';
 import {isSupportedImage} from '../../utils/image-attachment';
 import {KeycloakService} from '../../utils/keycloak/keycloak-service';
 import {ToastService} from '../../utils/toast/toast-service';
+import {ShownMessage} from './shown-message';
 
 // Same as spring.servlet.multipart.max-file-size. Checked here because the server
 // closes the connection on a larger file, so no status reaches the browser.
@@ -23,17 +24,22 @@ export class MessageSender {
   private readonly keycloakService = inject(KeycloakService);
   private readonly toast = inject(ToastService);
 
-  text(chat: ChatResponse, content: string): Observable<MessageResponse> {
+  /** A text as the conversation shows it until it is sent. */
+  unsentText(chat: ChatResponse, content: string): MessageResponse {
+    return this.ownMessage(chat, {type: 'TEXT', content});
+  }
+
+  text(chat: ChatResponse, text: ShownMessage): Observable<ShownMessage> {
     return this.messageService.saveMessage({
       body: {
         chatId: chat.id,
         senderId: this.keycloakService.userId,
         recipientId: this.recipientIn(chat),
-        content,
+        content: text.content,
         messageType: 'TEXT'
       }
     }).pipe(
-      map(({id}) => this.sentMessage(chat, {id, type: 'TEXT', content})),
+      map(({id}) => this.sentMessage(chat, {...text, id})),
       catchError(() => this.fail('Could not send message. Try again.')),
     );
   }
@@ -70,11 +76,14 @@ export class MessageSender {
   }
 
   private sentMessage(chat: ChatResponse, message: MessageResponse): MessageResponse {
+    return {...this.ownMessage(chat, message), state: 'SENT'};
+  }
+
+  private ownMessage(chat: ChatResponse, message: MessageResponse): MessageResponse {
     return {
       ...message,
       senderId: this.keycloakService.userId,
       recipientId: this.recipientIn(chat),
-      state: 'SENT',
       createdAt: new Date().toString()
     };
   }

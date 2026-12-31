@@ -58,6 +58,26 @@ describe('Main page: composer', () => {
       expect(page.findButton('Send message')).toBeUndefined();
     });
 
+    it('shows at once with a clock, which becomes the check mark without moving anything', async () => {
+      const answer = answerTo(page.messageApi.saveMessage);
+      await page.send('on my way');
+      const message = page.message('on my way');
+      expect(message.querySelector('[aria-label="Sending"]')).not.toBeNull();
+      expect(message.querySelector('[aria-label="Sent"], [aria-label="Message actions"]')).toBeNull();
+      expect(page.preview('Ada Lovelace')).toBe('Hello');
+
+      const stream = page.get('.message-stream');
+      scrollUp(stream);
+      const { scrollTop } = stream;
+      await answer(77);
+      expect(page.message('on my way')).toBe(message);
+      expect(message.querySelector('[aria-label="Sending"]')).toBeNull();
+      expect(message.querySelector('[aria-label="Sent"]')).not.toBeNull();
+      expect(message.querySelector('[aria-label="Message actions"]')).not.toBeNull();
+      expect(stream.scrollTop).toBe(scrollTop);
+      expect(page.preview('Ada Lovelace')).toBe('on my way');
+    });
+
     it('scrolls to the sent message', async () => {
       const stream = page.get('.message-stream');
       scrollUp(stream);
@@ -291,7 +311,9 @@ describe('Main page: composer', () => {
       await page.send('second');
       await page.send('third');
       await page.type('fourth');
+      expect(page.messages).toEqual(['mine', 'theirs', 'first', 'second', 'third']);
       await failNow();
+      expect(page.messages).toEqual(['mine', 'theirs']);
       expect(page.messageBox.value).toBe('first second third fourth');
       expect(page.toast.error).toHaveBeenCalledOnce();
       expect(page.messageApi.saveMessage).toHaveBeenCalledOnce();

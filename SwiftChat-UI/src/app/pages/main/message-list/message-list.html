@@ -1,6 +1,6 @@
 <div #stream class="message-stream" [appStickToBottom]="content" tabindex="-1" aria-live="polite" (click)="closeMenu()">
   <div #content>
-    @for (message of store.messages(); track message.id ?? $index) {
+    @for (message of store.messages(); track messageKey(message)) {
       <app-message-bubble [message]="message" [own]="isOwn(message)" [sender]="senderName(message)"
                           [pinned]="isPinned(message)" [highlighted]="highlightedId() === message.id"
                           [menu]="menuOf(message)" [editing]="isEditing(message)" [saving]="isSavingEdit()"

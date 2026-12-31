@@ -1,4 +1,5 @@
 import {MessageResponse} from '../../services/models/message-response';
+import {ShownMessage} from './shown-message';
 
 /**
  * Combines messages loaded from the server with what changed on screen while the
@@ -6,21 +7,25 @@ import {MessageResponse} from '../../services/models/message-response';
  *
  * @param before the list on screen when the request started
  * @param current the list on screen now
+ * @param sending the text on its way to the server, which may already have it. It is not in the lists.
  */
 export function mergeMessages(
-  before: MessageResponse[],
-  current: MessageResponse[],
+  before: ShownMessage[],
+  current: ShownMessage[],
   loaded: MessageResponse[],
-  deletedIds: ReadonlySet<number>
-): MessageResponse[] {
+  deletedIds: ReadonlySet<number>,
+  sending?: ShownMessage
+): ShownMessage[] {
   const beforeIds = new Set(before.map(message => message.id));
   const currentById = new Map(current.map(message => [message.id, message]));
   const loadedIds = new Set(loaded.map(message => message.id));
 
+  const arrived = sending && findArrived(sending, loaded);
+
   const merged = loaded.filter(message => !deletedIds.has(message.id!)).map(message => {
     const shown = currentById.get(message.id);
     if (!shown) {
-      return message;
+      return message === arrived ? {...message, key: sending!.key} : message;
     }
     // Requests can overlap, so either copy can be the older one.
     const newer = editTime(shown) > editTime(message) ? shown : message;
@@ -28,10 +33,19 @@ export function mergeMessages(
     const unchanged = shown.content === newer.content
       && editTime(shown) === editTime(newer)
       && shown.state === state;
-    return unchanged ? shown : {...newer, state};
+    return unchanged ? shown : {...newer, state, key: shown.key};
   });
   const addedSince = current.filter(message => !loadedIds.has(message.id) && !beforeIds.has(message.id));
   return [...merged, ...addedSince];
+}
+
+/**
+ * Finds a text whose answer has not come yet among the loaded messages. Only the newest message of
+ * the user can be it. If that is an older one with the same words, the answer adds the text after all.
+ */
+function findArrived(text: ShownMessage, loaded: MessageResponse[]): MessageResponse | undefined {
+  const newest = loaded.filter(message => message.senderId === text.senderId).at(-1);
+  return newest?.type === 'TEXT' && newest.content === text.content ? newest : undefined;
 }
 
 /** Parsed, because the same time can have fewer digits once it comes from the database. */

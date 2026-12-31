@@ -23,12 +23,17 @@
                   [attr.aria-expanded]="menu() !== null" (click)="toggleMenu($event, bubble)">
             <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
           </button>
+        } @else {
+          <!-- Keeps the place of the button, so that the bubble does not grow once the text is sent. -->
+          <span class="message-menu-trigger placeholder" aria-hidden="true"></span>
         }
         <time>{{ message().createdAt | date:'HH:mm' }}</time>
-        @if (message().state === 'SENT') {
-          <span aria-label="Sent"><i class="fas fa-check" aria-hidden="true"></i></span>
+        @if (message().id == null) {
+          <span role="img" aria-label="Sending"><i class="fa-regular fa-clock" aria-hidden="true"></i></span>
+        } @else if (message().state === 'SENT') {
+          <span role="img" aria-label="Sent"><i class="fas fa-check" aria-hidden="true"></i></span>
         } @else if (message().state === 'SEEN') {
-          <span class="seen-state" aria-label="Seen">
+          <span class="seen-state" role="img" aria-label="Seen">
             <i class="fas fa-check" aria-hidden="true"></i>
             <i class="fas fa-check second-check" aria-hidden="true"></i>
           </span>

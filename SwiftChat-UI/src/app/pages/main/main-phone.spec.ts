@@ -222,6 +222,21 @@ describe('Main page on phones', () => {
     expect(page.messageBox.value).toBe('on my way');
   });
 
+  it('still shows a text that is being sent when its chat is opened again', async () => {
+    const answer = new Subject<MessageResponse>();
+    page.messageApi.saveMessage.mockReturnValueOnce(answer);
+    await open('Ada Lovelace');
+    await page.send('on my way');
+    await goBack();
+    await open('Ada Lovelace');
+    expect(page.messages).toEqual(['mine', 'theirs', '[image]', 'on my way']);
+    expect(page.find('[aria-label="Sending"]')).not.toBeNull();
+    answer.next({ id: 77 });
+    await page.settle();
+    expect(page.messages).toEqual(['mine', 'theirs', '[image]', 'on my way']);
+    expect(page.find('[aria-label="Sending"]')).toBeNull();
+  });
+
   it('stops a recording when leaving, without sending it', async () => {
     await open('Ada Lovelace');
     await page.click('Record a voice message');

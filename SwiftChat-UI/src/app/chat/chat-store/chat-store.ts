@@ -14,6 +14,7 @@ import {Conversation} from './conversation';
 import {LoadedChats} from './loaded-chats';
 import {MessageSender} from './message-sender';
 import {SeenMarker} from './seen-marker';
+import {ShownMessage} from './shown-message';
 import {TextQueue} from './text-queue';
 
 /**
@@ -40,8 +41,13 @@ export class ChatStore implements OnDestroy {
   readonly openChat = this.loadedChats.openChat;
   /** Prefer it when only the id matters: `openChat` changes with every preview. */
   readonly openChatId = this.loadedChats.openChatId;
-  /** The messages of the open chat, oldest first. */
-  readonly messages = this.conversation.messages;
+  /** The messages of the open chat, oldest first, and then its texts that are still being sent. */
+  readonly messages = computed(() => {
+    const sent = this.conversation.messages();
+    // A text is in both for a moment, before the queue goes on.
+    const waiting = this.textQueue.texts(this.openChatId()).filter(({key}) => !sent.some(message => message.key === key));
+    return waiting.length ? [...sent, ...waiting] : sent;
+  });
   readonly pinnedMessage = computed(() => {
     const pinnedId = this.openChat()?.pinnedMessageId;
     return pinnedId == null ? undefined : this.messages().find(message => message.id === pinnedId);
@@ -59,6 +65,9 @@ export class ChatStore implements OnDestroy {
   private chatsRequest = Subscription.EMPTY;
   /** Tells the user that the chats could not be loaded. Kept when a silent request replaces the one it was for. */
   private onChatsError: (() => void) | undefined;
+
+  /** How many texts were sent from here, to give each one its key. */
+  private textCount = 0;
 
   /** How often the server has marked received messages of an open chat as seen. */
   private timesSeen = 0;
@@ -195,8 +204,8 @@ export class ChatStore implements OnDestroy {
   }
 
   /**
-   * Sends a text to the open chat, once those sent to it before have arrived. The result is
-   * what could not be sent, see `TextQueue`.
+   * Shows a text in the open chat at once, and sends it when those before it have arrived. The
+   * result is what could not be sent, see `TextQueue`. That is no longer shown.
    */
   async sendText(content: string): Promise<string[]> {
     const chat = this.openChat();
@@ -206,10 +215,12 @@ export class ChatStore implements OnDestroy {
     // Texts that wait count as well, so that the messages are not loaded again after each one.
     this.sendStarted(chat.id!);
     try {
-      return await this.textQueue.add(chat.id!, content, async text => {
+      const newText = {...this.messageSender.unsentText(chat, content), key: `text-${++this.textCount}`};
+      const unsent = await this.textQueue.add(chat.id!, newText, async text => {
         const sent = this.showWhenSent(chat, this.messageSender.text(chat, text));
         return await firstValueFrom(sent, {defaultValue: null}) !== null;
       });
+      return unsent.map(text => text.content!);
     } finally {
       this.sendFinished(chat.id!);
     }
@@ -256,14 +267,14 @@ export class ChatStore implements OnDestroy {
 
   /** @param onError see `loadChats`. Not called once the chat is no longer open. */
   private loadMessages(chatId: string, onError = () => {}, onLoaded = (_: MessageResponse[]) => {}): void {
-    const before = this.messages();
+    const before = this.conversation.messages();
     // A slow answer must not replace the messages of a chat opened since.
     const isOpen = () => this.openChatId() === chatId;
     const timesSeen = this.timesSeen;
     this.messageService.getMessagesByChatId({chatId}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: loaded => {
         if (isOpen()) {
-          this.conversation.merge(before, loaded);
+          this.conversation.merge(before, loaded, this.textQueue.texts(chatId)[0]);
           if (this.timesSeen !== timesSeen) {
             // The server may have read the messages just before it marked them.
             this.conversation.markSeenBy(this.keycloakService.userId);
@@ -369,14 +380,14 @@ export class ChatStore implements OnDestroy {
 
   private applyEdit(messageId: number, content: string, editedAt: string | undefined): void {
     this.conversation.edit(messageId, content, editedAt);
-    const last = this.messages().at(-1);
+    const last = this.conversation.messages().at(-1);
     if (last?.id === messageId) {
       this.loadedChats.update(this.openChatId(), {lastMessage: content, lastMessageTime: last.createdAt});
     }
   }
 
   /** Shows the message once it is sent. A chat that was left meanwhile only gets the new preview. */
-  private showWhenSent({id}: ChatResponse, sending: Observable<MessageResponse>, audio?: Blob): Observable<MessageResponse> {
+  private showWhenSent({id}: ChatResponse, sending: Observable<ShownMessage>, audio?: Blob): Observable<ShownMessage> {
     const chatId = id!;
     this.sendStarted(chatId);
     return sending.pipe(

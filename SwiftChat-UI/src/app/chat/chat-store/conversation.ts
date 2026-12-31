@@ -1,13 +1,14 @@
 import {signal} from '@angular/core';
 import {MessageResponse} from '../../services/models/message-response';
 import {mergeMessages} from './merge-messages';
+import {ShownMessage} from './shown-message';
 
 /**
- * The messages of the open chat, oldest first. It keeps them right when answers arrive
+ * The sent and received messages of the open chat, oldest first. It keeps them right when answers arrive
  * late or out of order. Part of `ChatStore`, which decides which chat is open.
  */
 export class Conversation {
-  private readonly list = signal<MessageResponse[]>([]);
+  private readonly list = signal<ShownMessage[]>([]);
   readonly messages = this.list.asReadonly();
 
   // Kept so that a list requested before a deletion cannot bring the message back.
@@ -28,10 +29,13 @@ export class Conversation {
     return this.list().some(message => message.id === messageId);
   }
 
-  /** @param before the messages when the request for `loaded` started */
-  merge(before: MessageResponse[], loaded: MessageResponse[]): void {
+  /**
+   * @param before the messages when the request for `loaded` started
+   * @param sending the text of this chat that is on its way to the server
+   */
+  merge(before: ShownMessage[], loaded: MessageResponse[], sending?: ShownMessage): void {
     const goneIds = new Set([...this.deletedIds, ...this.hiddenIds]);
-    this.list.update(current => mergeMessages(before, current, loaded, goneIds));
+    this.list.update(current => mergeMessages(before, current, loaded, goneIds, sending));
   }
 
   /**
@@ -39,9 +43,11 @@ export class Conversation {
    *
    * @param audio the recording of a voice message sent from here, so that it plays without loading
    */
-  append(message: MessageResponse, audio?: Blob): void {
+  append(message: ShownMessage, audio?: Blob): void {
     if (message.id == null || !this.has(message.id)) {
-      this.list.update(messages => [...messages, message]);
+      // `merge` gave the key away if it took the same text from another device for this one.
+      const isKeyTaken = this.list().some(({key}) => key === message.key);
+      this.list.update(messages => [...messages, isKeyTaken ? {...message, key: undefined} : message]);
     }
     if (audio && message.id != null) {
       const url = URL.createObjectURL(audio);
@@ -80,7 +86,7 @@ export class Conversation {
   }
 
   /** Puts a message back in its place. */
-  restore(message: MessageResponse): void {
+  restore(message: ShownMessage): void {
     if (this.has(message.id!)) {
       return;
     }

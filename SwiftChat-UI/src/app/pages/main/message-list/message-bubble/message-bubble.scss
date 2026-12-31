@@ -98,6 +98,10 @@
     outline: none;
     box-shadow: var(--swift-focus-ring);
   }
+
+  &.placeholder {
+    visibility: hidden;
+  }
 }
 
 .message-row:hover .message-menu-trigger,
