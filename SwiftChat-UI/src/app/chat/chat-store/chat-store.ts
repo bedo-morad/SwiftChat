@@ -401,16 +401,22 @@ export class ChatStore implements OnDestroy {
     }
   }
 
-  /** Shows the message once it is sent. A chat that was left meanwhile only gets the new preview. */
+  /**
+   * Shows the message once it is sent. The chat list shows it too, unless a newer message came before
+   * the answer. In a chat that was left meanwhile, it counts as the newest.
+   */
   private showWhenSent({id}: ChatResponse, sending: Observable<ShownMessage>, audio?: Blob): Observable<ShownMessage> {
     const chatId = id!;
     this.sendStarted(chatId);
     return sending.pipe(
       take(1),
       tap(message => {
-        this.loadedChats.update(chatId, {lastMessage: message.content, lastMessageTime: message.createdAt});
-        if (chatId === this.openChatId()) {
+        const isOpen = chatId === this.openChatId();
+        if (isOpen) {
           this.conversation.append(message, audio);
+        }
+        if (!isOpen || this.conversation.messages().at(-1)?.id === message.id) {
+          this.loadedChats.update(chatId, {lastMessage: message.content, lastMessageTime: message.createdAt});
         }
       }),
       finalize(() => this.sendFinished(chatId)),

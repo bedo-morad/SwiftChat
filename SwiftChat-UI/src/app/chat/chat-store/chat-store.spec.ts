@@ -621,6 +621,18 @@ describe('ChatStore', () => {
       expect(ids()).toEqual([1, 2, 3, 77, 78]);
     });
 
+    it('does not replace a newer message in the chat list', async () => {
+      receiveText(78);
+      await answerWith(answer, 77);
+      expect(listed('chat-1')?.lastMessage).toBe('text 78');
+    });
+
+    it('is in the chat list once it is sent, also when its chat was left', async () => {
+      store.open(ALAN);
+      await answerWith(answer, 77);
+      expect(listed('chat-1')?.lastMessage).toBe('hello');
+    });
+
     it.each([
       ['while it is being deleted', () => { hold(messageApi.deleteMessage); }],
       ['after it was deleted', () => {}],
