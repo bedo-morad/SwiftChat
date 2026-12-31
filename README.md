@@ -213,6 +213,7 @@ SwiftChat/
 |-- SwiftChat-Login/  Keycloak login pages, realm and image
 |-- docs/screenshots/ Product screenshots
 |-- Media/            Brand assets
+|-- AGENTS.md         Rules for coding agents, mostly for the frontend
 `-- docker-compose.yml
 ```
 
