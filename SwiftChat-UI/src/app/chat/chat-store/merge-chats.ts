@@ -1,4 +1,4 @@
-import {ChatResponse} from '../services/models/chat-response';
+import {ChatResponse} from '../../services/models/chat-response';
 
 /**
  * Combines chats loaded from the server with what changed on screen while the request

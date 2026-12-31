@@ -1,9 +1,9 @@
 import {inject, Signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {fromEvent} from 'rxjs';
-import {MessageResponse} from '../services/models/message-response';
-import {MessageService} from '../services/services/message.service';
-import {KeycloakService} from '../utils/keycloak/keycloak-service';
+import {MessageResponse} from '../../services/models/message-response';
+import {MessageService} from '../../services/services/message.service';
+import {KeycloakService} from '../../utils/keycloak/keycloak-service';
 
 /**
  * Tells the server that messages were seen: when their chat is open and the browser tab

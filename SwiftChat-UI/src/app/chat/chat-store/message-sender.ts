@@ -1,11 +1,11 @@
 import {inject, Injectable} from '@angular/core';
 import {catchError, defer, EMPTY, map, Observable, switchMap} from 'rxjs';
-import {ChatResponse} from '../services/models/chat-response';
-import {MessageResponse} from '../services/models/message-response';
-import {MessageService} from '../services/services/message.service';
-import {isSupportedImage} from '../utils/image-attachment';
-import {KeycloakService} from '../utils/keycloak/keycloak-service';
-import {ToastService} from '../utils/toast/toast-service';
+import {ChatResponse} from '../../services/models/chat-response';
+import {MessageResponse} from '../../services/models/message-response';
+import {MessageService} from '../../services/services/message.service';
+import {isSupportedImage} from '../../utils/image-attachment';
+import {KeycloakService} from '../../utils/keycloak/keycloak-service';
+import {ToastService} from '../../utils/toast/toast-service';
 
 // Same as spring.servlet.multipart.max-file-size. Checked here because the server
 // closes the connection on a larger file, so no status reaches the browser.

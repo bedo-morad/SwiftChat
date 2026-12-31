@@ -1,6 +1,6 @@
 import {computed, signal} from '@angular/core';
-import {ChatResponse} from '../services/models/chat-response';
-import {NewMessageEvent} from './chat-event';
+import {ChatResponse} from '../../services/models/chat-response';
+import {NewMessageEvent} from '../chat-event';
 import {mergeChats} from './merge-chats';
 
 /**

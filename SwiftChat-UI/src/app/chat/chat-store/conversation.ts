@@ -1,5 +1,5 @@
 import {signal} from '@angular/core';
-import {MessageResponse} from '../services/models/message-response';
+import {MessageResponse} from '../../services/models/message-response';
 import {mergeMessages} from './merge-messages';
 
 /**

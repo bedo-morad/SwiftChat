@@ -1,16 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { config, of, Subject, throwError } from 'rxjs';
 
-import { stubChatApi, stubKeycloak, stubMessageApi } from '../pages/main/api-stubs.testing';
-import { ADA, ALAN, Incoming, ME, mine, theirs } from '../pages/main/test-data.testing';
-import { ChatFavoriteResponse } from '../services/models/chat-favorite-response';
-import { ChatResponse } from '../services/models/chat-response';
-import { MessageResponse } from '../services/models/message-response';
-import { ChatService } from '../services/services/chat.service';
-import { MessageService } from '../services/services/message.service';
-import { KeycloakService } from '../utils/keycloak/keycloak-service';
-import { ToastService } from '../utils/toast/toast-service';
-import { ChatSocket } from './chat-socket';
+import { stubChatApi, stubKeycloak, stubMessageApi } from '../../pages/main/api-stubs.testing';
+import { ADA, ALAN, Incoming, ME, mine, theirs } from '../../pages/main/test-data.testing';
+import { ChatFavoriteResponse } from '../../services/models/chat-favorite-response';
+import { ChatResponse } from '../../services/models/chat-response';
+import { MessageResponse } from '../../services/models/message-response';
+import { ChatService } from '../../services/services/chat.service';
+import { MessageService } from '../../services/services/message.service';
+import { KeycloakService } from '../../utils/keycloak/keycloak-service';
+import { ToastService } from '../../utils/toast/toast-service';
+import { ChatSocket } from '../chat-socket';
 import { ChatStore } from './chat-store';
 
 /** Races, rollbacks and cleanup. What a user sees is covered by the specs of the main page. */

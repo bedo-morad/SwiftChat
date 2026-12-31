@@ -1,4 +1,4 @@
-import { MessageResponse } from '../services/models/message-response';
+import { MessageResponse } from '../../services/models/message-response';
 import { mergeMessages } from './merge-messages';
 
 const EARLIER = '2026-01-01T10:00:00.123456789';
