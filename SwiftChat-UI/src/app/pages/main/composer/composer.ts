@@ -29,6 +29,7 @@ export class Composer {
 
   /** The page shows the composer only while a chat is open. */
   private readonly chatId = computed(() => this.store.openChatId()!);
+  protected readonly canSend = computed(() => this.draft().trim() !== '');
   protected readonly showEmojis = signal(false);
   /** The chat that was open when the recording started. */
   private recordedFor: ChatResponse | undefined;
@@ -39,8 +40,8 @@ export class Composer {
       this.chatId();
       untracked(() => this.recorder.cancel());
     });
-    // A binding of [value] would compare the draft with the one it wrote last, and miss that
-    // the box has another text by now.
+    // Not a [value] binding: that compares the draft with what it wrote last, not with what is
+    // in the box by now.
     afterRenderEffect({write: () => this.showDraft()});
   }
 
@@ -48,8 +49,6 @@ export class Composer {
   protected draft(): string {
     return this.drafts.text(this.chatId());
   }
-
-  protected readonly canSend = computed(() => this.draft().trim() !== '');
 
   protected changeText(text: string): void {
     this.drafts.set(this.chatId(), text);
@@ -97,7 +96,7 @@ export class Composer {
 
   protected async startRecording(click: MouseEvent): Promise<void> {
     if (click.detail > 1) {
-      return; // A double click on Send. Its second click lands here, because this button took the place.
+      return; // The second click of a double click on Send, which was in this place before.
     }
     this.recordedFor = this.store.openChat();
     if (await this.recorder.start()) {
