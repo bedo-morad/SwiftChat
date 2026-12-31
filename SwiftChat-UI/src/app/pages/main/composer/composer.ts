@@ -62,10 +62,11 @@ export class Composer {
   }
 
   protected sendOnEnter(event: KeyboardEvent): void {
-    // Enter also accepts a suggestion of an input method (IME), as for Japanese. Safari ends the
-    // composition before this event, and only the key code 229 tells.
-    const isComposing = event.isComposing || event.keyCode === 229;
-    if (event.key === 'Enter' && !isComposing) {
+    // Browsers report 229 for a key that an input method (IME) has used, as Enter to accept a
+    // suggestion in Japanese. Not `isComposing`: Android keyboards also compose ordinary words,
+    // and it is still true for the Enter that should send them.
+    const isUsedByInputMethod = event.keyCode === 229;
+    if (event.key === 'Enter' && !isUsedByInputMethod) {
       void this.sendText();
     }
   }

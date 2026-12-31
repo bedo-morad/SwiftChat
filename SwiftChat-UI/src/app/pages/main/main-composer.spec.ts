@@ -102,16 +102,22 @@ describe('Main page: composer', () => {
     });
 
     it.each([
-      ['while it is open', { isComposing: true }],
-      // Safari closes it before the key is reported. The key code is all that is left of it.
-      ['when the browser has just closed it', { keyCode: 229 }],
+      ['while that is open', { isComposing: true }],
+      ['when Safari has just closed it', { isComposing: false }],
     ])('is not sent by the Enter that accepts a suggestion of an input method, %s', async (_, init) => {
       await page.type('こんにちは');
-      await page.press('Enter', page.messageBox, init);
+      await page.press('Enter', page.messageBox, { keyCode: 229, ...init });
       expect(page.messageApi.saveMessage).not.toHaveBeenCalled();
       expect(page.messageBox.value).toBe('こんにちは');
       await page.press('Enter', page.messageBox);
       expect(page.messageApi.saveMessage).toHaveBeenCalledOnce();
+    });
+
+    it('is sent by the Enter of an Android keyboard, which may still be composing the last word', async () => {
+      await page.type('on my way');
+      await page.press('Enter', page.messageBox, { keyCode: 13, isComposing: true });
+      expect(page.messageApi.saveMessage).toHaveBeenCalledOnce();
+      expect(page.messageBox.value).toBe('');
     });
 
     it('is listed once when its live event arrives before the answer', async () => {
