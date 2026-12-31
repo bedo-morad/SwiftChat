@@ -92,8 +92,7 @@ export class Composer {
     this.showEmojis.set(false);
     const unsent = await this.store.sendText(text);
     if (unsent.length) {
-      this.drafts.putBack(chatId, unsent);
-      this.showDraft();
+      this.putBack(chatId, unsent);
     }
   }
 
@@ -122,6 +121,20 @@ export class Composer {
     const audio = await this.recorder.finish();
     if (chat && audio) {
       this.store.sendVoice(chat, audio);
+    }
+  }
+
+  /** Keeps the cursor where the user is typing now, which moves to the right. */
+  private putBack(chatId: string, unsent: string[]): void {
+    const box = this.messageBox()?.nativeElement;
+    const length = box?.value.length ?? 0;
+    const start = box?.selectionStart ?? 0;
+    const end = box?.selectionEnd ?? 0;
+    this.drafts.putBack(chatId, unsent);
+    this.showDraft();
+    if (box && box === document.activeElement) {
+      const shift = box.value.length - length;
+      box.setSelectionRange(start + shift, end + shift);
     }
   }
 

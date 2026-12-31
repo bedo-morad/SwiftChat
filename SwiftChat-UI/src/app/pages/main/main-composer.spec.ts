@@ -261,6 +261,18 @@ describe('Main page: composer', () => {
       expect(page.messageBox.value).toBe('important xy');
     });
 
+    it('does not move the cursor away from where the user is typing', async () => {
+      const failNow = failLater();
+      await page.send('on my way');
+      await page.type('see you');
+      const box = page.messageBox;
+      box.focus();
+      box.setSelectionRange(0, 3);
+      await failNow();
+      expect(box.value).toBe('on my way see you');
+      expect(box.value.slice(box.selectionStart!, box.selectionEnd!)).toBe('see');
+    });
+
     it('comes back together with those waiting behind it, in the same order and with one notice', async () => {
       const failNow = failLater();
       await page.send('first');
