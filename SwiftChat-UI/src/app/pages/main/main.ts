@@ -79,7 +79,7 @@ export class Main implements OnInit {
   }
 
   protected chatSelected(chatResponse: ChatResponse) {
-    this.messageList()?.closeAll();
+    this.messageList()?.reset();
     this.store.open(chatResponse);
     if (this.phone.isPhone()) {
       // Not the message box: that would open the keyboard over the conversation.
@@ -93,7 +93,6 @@ export class Main implements OnInit {
    */
   protected closeChat(): void {
     const chatId = this.store.openChatId();
-    this.messageList()?.closeAll();
     this.cancelDelete();
     this.store.close();
     afterNextRender(() => this.chatList().focusChat(chatId), {injector: this.injector});

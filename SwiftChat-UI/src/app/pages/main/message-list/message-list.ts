@@ -129,12 +129,11 @@ export class MessageList implements OnDestroy {
     });
   }
 
-  /** Call it when the user selects a chat or leaves this one. */
-  closeAll(): void {
+  /** Call it when the user selects a chat, which can be the one that is open already. */
+  reset(): void {
     this.editedMessage.set(null);
     this.closeMenu();
     this.highlightedId.set(null);
-    this.openImageId.set(null);
   }
 
   protected isOwn(message: MessageResponse): boolean {
