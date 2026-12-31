@@ -14,7 +14,7 @@ import { KeycloakService } from '../../utils/keycloak/keycloak-service';
 import { ToastService } from '../../utils/toast/toast-service';
 import { stubChatApi, stubKeycloak, stubMessageApi, stubUserApi } from './api-stubs.testing';
 import { FakeHistory } from './browser-history.testing';
-import { stubViewerDom } from './image-viewer/image-viewer.testing';
+import { stubViewerDom } from './message-list/image-viewer/image-viewer.testing';
 import { Main } from './main';
 import { ADA, ALAN, Incoming, KATHERINE, ME, mine, theirs } from './test-data.testing';
 import { FakeMicrophone, stubVoiceApis } from './voice.testing';
