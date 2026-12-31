@@ -123,27 +123,10 @@
                 </footer>
                 }
                 @if (isMenuFor(message)) {
-                  <div class="message-menu" [class.menu-above]="menuAbove()" [class.menu-left]="!isSelfMessage(message)" role="menu" aria-label="Message actions"
-                       (click)="$event.stopPropagation()">
-                    @if (isSelfMessage(message) && message.type === 'TEXT') {
-                      <button class="message-menu-item edit-item" type="button" role="menuitem"
-                              (click)="startEdit(message)">
-                        <i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit</span>
-                      </button>
-                      <div class="message-menu-divider" aria-hidden="true"></div>
-                    }
-                    <button class="message-menu-item pin-item" type="button" role="menuitem"
-                            (click)="togglePinMessage(message)">
-                      <i class="fa-solid fa-thumbtack" aria-hidden="true"></i><span>{{ isPinned(message) ? 'Unpin' : 'Pin' }}</span>
-                    </button>
-                    @if (isSelfMessage(message)) {
-                      <div class="message-menu-divider" aria-hidden="true"></div>
-                      <button class="message-menu-item delete-item" type="button" role="menuitem"
-                              (click)="openDeleteConfirm(message)">
-                        <i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>Delete</span>
-                      </button>
-                    }
-                  </div>
+                  <app-message-menu [own]="isSelfMessage(message)" [editable]="isEditable(message)"
+                                    [pinned]="isPinned(message)" [above]="menuAbove()"
+                                    (editChosen)="startEdit(message)" (pinChosen)="togglePinMessage(message)"
+                                    (deleteChosen)="openDeleteConfirm(message)"/>
                 }
               </div>
             </article>

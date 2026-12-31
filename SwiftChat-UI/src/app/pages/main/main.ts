@@ -9,6 +9,7 @@ import {ChatStore} from '../../chat/chat-store/chat-store';
 import {TypingTracker} from '../../chat/typing-tracker';
 import {PhoneNavigation} from './phone-navigation';
 import {MessageEditor} from './message-list/message-bubble/message-editor/message-editor';
+import {MessageMenu, messageMenuHeight} from './message-list/message-bubble/message-menu/message-menu';
 import {VoiceBubble} from './message-list/message-bubble/voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './message-list/image-viewer/image-viewer';
 import {StickToBottom} from './message-list/stick-to-bottom';
@@ -28,6 +29,7 @@ const DIALOG_SCREEN = 'dialog';
     Composer,
     DatePipe,
     MessageEditor,
+    MessageMenu,
     VoiceBubble,
     ImageViewer,
     StickToBottom
@@ -187,6 +189,10 @@ export class Main implements OnInit, OnDestroy {
 
   isSelfMessage(message: MessageResponse): boolean {
     return message.senderId === this.keycloakService.userId;
+  }
+
+  protected isEditable(message: MessageResponse): boolean {
+    return this.isSelfMessage(message) && message.type === 'TEXT';
   }
 
   private senderName(message: MessageResponse): string {
@@ -366,11 +372,7 @@ export class Main implements OnInit, OnDestroy {
     }
     const bubbleRect = bubble.getBoundingClientRect();
     const viewportRect = viewport.getBoundingClientRect();
-    // With one, two or three items. They are 44px high on phones.
-    const [pinOnly, withDelete, withEdit] = this.phone.isPhone() ? [58, 111, 164] : [52, 100, 148];
-    const menuHeight = !this.isSelfMessage(message)
-      ? pinOnly
-      : (message.type === 'TEXT' ? withEdit : withDelete);
+    const menuHeight = messageMenuHeight(this.isSelfMessage(message), this.isEditable(message), this.phone.isPhone());
     const spaceBelow = viewportRect.bottom - bubbleRect.bottom;
     const spaceAbove = bubbleRect.top - viewportRect.top;
     return spaceBelow < menuHeight + 6 && spaceAbove > spaceBelow;
