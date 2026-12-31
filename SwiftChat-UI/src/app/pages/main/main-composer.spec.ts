@@ -119,6 +119,23 @@ describe('Main page: composer', () => {
     });
   });
 
+  describe('text that cannot be sent', () => {
+    const fail = () => page.messageApi.saveMessage.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+    it('is still in the box, and the user is told', async () => {
+      fail();
+      await page.send(' on my way ');
+      expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Could not send message. Try again.');
+      expect(page.messageBox.value).toBe(' on my way ');
+      expect(page.messages).toEqual(['mine', 'theirs']);
+      expect(page.preview('Ada Lovelace')).toBe('Hello');
+
+      await page.click('Send message');
+      expect(page.messages.at(-1)).toBe('on my way');
+      expect(page.messageBox.value).toBe('');
+    });
+  });
+
   describe('unsent text', () => {
     it('stays in its own chat, without telling anyone that the user is typing', async () => {
       await page.type('for Ada');

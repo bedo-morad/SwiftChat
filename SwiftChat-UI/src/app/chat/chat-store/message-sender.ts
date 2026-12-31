@@ -14,8 +14,8 @@ const IMAGE_TOO_LARGE_MESSAGE = 'Images can be up to 50 MB';
 const UNSUPPORTED_IMAGE_MESSAGE = 'Only JPG, PNG, GIF and WebP images can be sent';
 
 /**
- * Sends messages and returns them as the conversation shows them. An image or a voice
- * message that fails tells the user and returns nothing. It keeps no state.
+ * Sends messages and returns them as the conversation shows them. When that fails, it tells
+ * the user and returns nothing. It keeps no state.
  */
 @Injectable({providedIn: 'root'})
 export class MessageSender {
@@ -32,7 +32,10 @@ export class MessageSender {
         content,
         messageType: 'TEXT'
       }
-    }).pipe(map(({id}) => this.sentMessage(chat, {id, type: 'TEXT', content})));
+    }).pipe(
+      map(({id}) => this.sentMessage(chat, {id, type: 'TEXT', content})),
+      catchError(() => this.fail('Could not send message. Try again.')),
+    );
   }
 
   image(chat: ChatResponse, file: File): Observable<MessageResponse> {

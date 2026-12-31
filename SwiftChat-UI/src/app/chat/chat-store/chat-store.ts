@@ -193,12 +193,8 @@ export class ChatStore implements OnDestroy {
     if (!chat) {
       return false;
     }
-    try {
-      await firstValueFrom(this.showWhenSent(chat, this.messageSender.text(chat, content)));
-      return true;
-    } catch {
-      return false;
-    }
+    const sent = this.showWhenSent(chat, this.messageSender.text(chat, content));
+    return await firstValueFrom(sent, {defaultValue: null}) !== null;
   }
 
   /** Sends an image to the open chat. */
