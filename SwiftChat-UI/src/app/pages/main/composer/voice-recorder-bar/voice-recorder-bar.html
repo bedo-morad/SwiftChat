@@ -14,7 +14,7 @@
   <span class="rec-dot" [class.paused]="state() === 'paused'" aria-hidden="true"></span>
   <span class="rec-timer">{{ timer() }}</span>
   <span class="rec-wave" [class.paused]="state() === 'paused'"
-        [class.limit]="state() === 'limit'" aria-hidden="true">
+        [class.stopped]="state() === 'stopped'" aria-hidden="true">
     @for (bar of bars; track $index) {
       <span class="rec-bar" [style.height.px]="bar"
             [style.animation-delay]="'-' + ($index * 70) + 'ms'"></span>
@@ -23,7 +23,7 @@
   <button class="icon-button" type="button"
           [attr.aria-label]="state() === 'paused' ? 'Resume recording' : 'Pause recording'"
           [title]="state() === 'paused' ? 'Resume recording' : 'Pause recording'"
-          [disabled]="state() === 'limit'" (click)="pauseToggled.emit()">
+          [disabled]="state() === 'stopped'" (click)="pauseToggled.emit()">
     @if (state() === 'paused') {
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
         <path d="M8 5v14l11-7z" fill="currentColor"></path>

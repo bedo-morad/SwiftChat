@@ -67,7 +67,7 @@
 }
 
 .rec-wave.paused .rec-bar,
-.rec-wave.limit .rec-bar {
+.rec-wave.stopped .rec-bar {
   background: var(--swift-text-muted);
   animation-play-state: paused;
 }

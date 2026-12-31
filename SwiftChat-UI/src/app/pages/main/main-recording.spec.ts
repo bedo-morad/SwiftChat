@@ -185,6 +185,21 @@ describe('Main page: voice recording', () => {
     });
   });
 
+  it('can still be sent after the microphone was unplugged, which stops the recorder', async () => {
+    const start = vi.spyOn(FakeRecorder.prototype, 'start');
+    await record();
+    await page.settle(1000);
+    (start.mock.contexts[0] as FakeRecorder).stop();
+    await page.settle(5000);
+    expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Microphone disconnected — recording stopped');
+    expect(timer()).toBe('0:01');
+    expect(page.button('Pause recording').disabled).toBe(true);
+    expect(page.messageApi.uploadMessage).not.toHaveBeenCalled();
+
+    await page.click('Send voice message');
+    expect(await uploads()).toEqual([{ chatId: 'chat-1', messageType: 'AUDIO', audio: '1....end' }]);
+  });
+
   describe('when it cannot start', () => {
     async function expectRefusal(message: string): Promise<void> {
       await record();

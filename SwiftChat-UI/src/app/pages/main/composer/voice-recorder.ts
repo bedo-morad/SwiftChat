@@ -12,8 +12,8 @@ const MIME_TYPES = [
 ] as const;
 const UNSUPPORTED_MESSAGE = 'Voice messages are not supported in this browser';
 
-/** At the limit the recording has stopped, and waits to be sent or cancelled. */
-export type RecordingState = 'idle' | 'recording' | 'paused' | 'limit';
+/** `stopped` is at the limit or without a microphone. The recording waits to be sent or cancelled. */
+export type RecordingState = 'idle' | 'recording' | 'paused' | 'stopped';
 
 interface Recording {
   readonly microphone: MediaStream;
@@ -78,6 +78,7 @@ export class VoiceRecorder implements OnDestroy {
     this.startedAt = Date.now();
     this.currentState.set('recording');
     this.timer = setInterval(() => this.updateTimer(), TICK_MS);
+    void this.watchMicrophone(this.recording);
     return true;
   }
 
@@ -129,11 +130,23 @@ export class VoiceRecorder implements OnDestroy {
     }
     this.elapsed.set(Date.now() - this.startedAt);
     if (this.elapsed() >= LIMIT_MS) {
-      clearInterval(this.timer);
-      this.currentState.set('limit');
       stop(this.recording!);
-      this.toast.error('Maximum length reached — recording stopped');
+      this.waitForUser('Maximum length reached — recording stopped');
     }
+  }
+
+  /** The browser stops the recorder by itself when the microphone is gone, for example unplugged. */
+  private async watchMicrophone(recording: Recording): Promise<void> {
+    await recording.audio;
+    if (this.recording === recording && this.currentState() !== 'stopped') {
+      this.waitForUser('Microphone disconnected — recording stopped');
+    }
+  }
+
+  private waitForUser(reason: string): void {
+    clearInterval(this.timer);
+    this.currentState.set('stopped');
+    this.toast.error(reason);
   }
 
   private reset(): void {
