@@ -18,8 +18,7 @@ export class Chats {
   /** @param chat a listed chat, or one from the contact list, which has fewer fields */
   open(chat: ChatResponse): void {
     if (this.find(chat.id)) {
-      const {recipientOnline, pinnedMessageId} = chat;
-      this.update(chat.id, {recipientOnline, pinnedMessageId, unreadCount: 0});
+      this.update(chat.id, {recipientOnline: chat.recipientOnline, unreadCount: 0});
     } else {
       this.chats.update(chats => [{...chat, unreadCount: 0}, ...chats]);
     }

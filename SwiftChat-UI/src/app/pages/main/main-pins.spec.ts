@@ -1,4 +1,4 @@
-import { Subject, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { PinMessageResponse } from '../../services/models/pin-message-response';
 import { END, scrollUp } from './layout.testing';
@@ -33,6 +33,21 @@ describe('Main page: pinned message', () => {
       await page.openChat('Alan Turing');
       expect(banner()).toBeNull();
       await page.openChat('Ada Lovelace');
+      expect(pinned()).toBe('mine');
+    });
+
+    it('shows the pinned message when its chat is opened from the contact list', async () => {
+      await open(11);
+      page.chatApi.createChat.mockReturnValue(of({ response: 'chat-1' }));
+      const openFromContacts = async () => {
+        await page.click('Start a new conversation');
+        await page.openChat('Katherine Johnson');
+      };
+      await openFromContacts();
+      expect(pinned()).toBe('mine');
+
+      await page.openChat('Alan Turing');
+      await openFromContacts();
       expect(pinned()).toBe('mine');
     });
 
