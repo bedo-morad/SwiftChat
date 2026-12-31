@@ -154,15 +154,6 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
   }
 }
 
-.message-stream {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  outline: none;
-  padding: clamp(18px, 3vw, 38px);
-  scrollbar-color: var(--swift-border-strong) transparent;
-}
-
 .empty-conversation {
   min-width: 0;
   display: flex;

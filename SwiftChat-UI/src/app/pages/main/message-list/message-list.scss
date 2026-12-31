@@ -1,0 +1,20 @@
+// Takes the height that the rest of the page leaves, and scrolls inside.
+:host {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.message-stream {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  outline: none;
+  padding: clamp(18px, 3vw, 38px);
+  scrollbar-color: var(--swift-border-strong) transparent;
+}
+
+@media (max-width: 620px) {
+  .message-stream { padding: 12px; }
+}

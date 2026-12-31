@@ -70,26 +70,7 @@
           </button>
         }
 
-        <div #scrollableDiv class="message-stream" [appStickToBottom]="streamContent" tabindex="-1" aria-live="polite" (click)="closeMessageMenu()">
-          <div #streamContent>
-          @for (message of store.messages(); track message.id ?? $index) {
-            <app-message-bubble [message]="message" [own]="isOwn(message)" [sender]="senderName(message)"
-                                [pinned]="isPinned(message)" [highlighted]="highlightedMessageId() === message.id"
-                                [menu]="menuOf(message)" [editing]="isEditing(message)"
-                                [saving]="isCurrentEditPending()" [localAudioUrl]="store.localAudioUrl(message)"
-                                (menuToggled)="toggleMessageMenu(message, $event)"
-                                (editChosen)="startEdit(message)" (pinChosen)="togglePinMessage(message)"
-                                (deleteChosen)="openDeleteConfirm(message)"
-                                (editSaved)="saveEdit($event)" (editCancelled)="cancelEdit()"
-                                (imageLoaded)="rememberImageSize(message, $event)"
-                                (imageOpened)="openImageViewer(message)"/>
-          }
-          @if (typing.chatIds().has(chat.id!)) {
-            <app-typing-bubble/>
-          }
-          </div>
-        </div>
-
+        <app-message-list (deleteChosen)="openDeleteConfirm($event)"/>
         <app-composer/>
       </section>
     } @else {
@@ -117,8 +98,3 @@
     </div>
   }
 </main>
-
-<!-- Outside <main> so that Esc in the viewer never reaches its onEscape() handler. -->
-@if (openImageId(); as imageId) {
-  <app-image-viewer [images]="viewerImages()" [initialId]="imageId" (closed)="closeImageViewer()"/>
-}
