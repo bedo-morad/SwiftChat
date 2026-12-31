@@ -44,8 +44,11 @@ export class VoiceRecorder implements OnDestroy {
   /** Changes with every start and cancel, to notice those while the user is asked for permission. */
   private attempt = 0;
 
-  /** The result is false when nothing is being recorded now. */
+  /** The result is false when no recording was started. */
   async start(): Promise<boolean> {
+    if (this.recording) {
+      return false;
+    }
     const mimeType = typeof MediaRecorder === 'undefined'
       ? null
       : selectRecorderMimeType(type => MediaRecorder.isTypeSupported(type));

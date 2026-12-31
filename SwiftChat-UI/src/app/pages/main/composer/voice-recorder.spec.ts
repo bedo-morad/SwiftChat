@@ -89,6 +89,16 @@ describe('VoiceRecorder', () => {
     expect(microphone.isOn).toBe(false);
     expect(recorder.state()).toBe('idle');
   });
+
+  it.each([
+    ['at the same time', async () => { await Promise.all([recorder.start(), recorder.start()]); }],
+    ['one after the other', async () => { await recorder.start(); await recorder.start(); }],
+  ])('uses only one microphone when it is started twice, %s', async (_, startTwice) => {
+    await startTwice();
+    expect(recorder.state()).toBe('recording');
+    recorder.cancel();
+    expect(microphone.isOn).toBe(false);
+  });
 });
 
 describe('selectRecorderMimeType', () => {
