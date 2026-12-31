@@ -20,10 +20,10 @@
                   emoji="smile" (emojiClick)="addEmoji($event)"></emoji-mart>
     }
     <input class="message-input" type="text" aria-label="Message"
-           placeholder="Write a message" [ngModel]="drafts.text()"
+           placeholder="Write a message" [ngModel]="draft()"
            (ngModelChange)="changeText($event)"
            (keydown)="sendOnEnter($event)">
-    @if (drafts.text()) {
+    @if (draft()) {
       <button class="send-button" type="button" aria-label="Send message" title="Send"
               (click)="sendText()">
         <i class="fas fa-paper-plane" aria-hidden="true"></i>

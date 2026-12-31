@@ -119,6 +119,43 @@ describe('Main page: composer', () => {
     });
   });
 
+  describe('unsent text', () => {
+    it('stays in its own chat, without telling anyone that the user is typing', async () => {
+      await page.type('for Ada');
+      await page.openChat('Alan Turing');
+      expect(page.messageBox.value).toBe('');
+      expect(page.findButton('Record a voice message')).toBeDefined();
+      await page.type('for Alan');
+      expect(page.typingSignals).toEqual(['chat-1', 'chat-2']);
+
+      await page.settle(5000);
+      await page.openChat('Ada Lovelace');
+      expect(page.messageBox.value).toBe('for Ada');
+      await page.openChat('Alan Turing');
+      expect(page.messageBox.value).toBe('for Alan');
+      expect(page.typingSignals).toEqual(['chat-1', 'chat-2']);
+
+      await page.click('Send message');
+      await page.openChat('Ada Lovelace');
+      expect(page.messageBox.value).toBe('for Ada');
+    });
+
+    it('is still there after a voice message', async () => {
+      await page.type('hello');
+      await page.openChat('Alan Turing');
+      await page.click('Record a voice message');
+      await page.openChat('Ada Lovelace');
+      expect(page.messageBox.value).toBe('hello');
+    });
+
+    it('is gone after the page is closed', async () => {
+      await page.type('hello');
+      await page.reload();
+      await page.openChat('Ada Lovelace');
+      expect(page.messageBox.value).toBe('');
+    });
+  });
+
   it('adds emojis to the text, and closes the picker after sending', async () => {
     await page.type('hi ');
     await page.click('Choose an emoji');

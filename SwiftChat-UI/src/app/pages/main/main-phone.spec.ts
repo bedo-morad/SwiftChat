@@ -200,6 +200,17 @@ describe('Main page on phones', () => {
     expect(page.messageBox.value).toBe('draft');
   });
 
+  it('keeps the unsent text of each chat apart', async () => {
+    await open('Ada Lovelace');
+    await page.type('for Ada');
+    await goBack();
+    await open('Alan Turing');
+    expect(page.messageBox.value).toBe('');
+    await goBack();
+    await open('Ada Lovelace');
+    expect(page.messageBox.value).toBe('for Ada');
+  });
+
   it('stops a recording when leaving, without sending it', async () => {
     await open('Ada Lovelace');
     await page.click('Record a voice message');

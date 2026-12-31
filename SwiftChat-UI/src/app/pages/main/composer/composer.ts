@@ -1,4 +1,4 @@
-import {Component, effect, inject, signal, untracked} from '@angular/core';
+import {Component, computed, effect, inject, signal, untracked} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PickerComponent} from '@ctrl/ngx-emoji-mart';
 import {EmojiEvent} from '@ctrl/ngx-emoji-mart/ngx-emoji';
@@ -22,9 +22,11 @@ export class Composer {
   private readonly store = inject(ChatStore);
   private readonly typing = inject(TypingTracker);
   protected readonly phone = inject(PhoneNavigation);
-  protected readonly drafts = inject(Drafts);
+  private readonly drafts = inject(Drafts);
   protected readonly recorder = inject(VoiceRecorder);
 
+  /** The page shows the composer only while a chat is open. */
+  private readonly chatId = computed(() => this.store.openChatId()!);
   protected readonly showEmojis = signal(false);
   /** The chat that was open when the recording started. */
   private recordedFor: ChatResponse | undefined;
@@ -32,21 +34,25 @@ export class Composer {
   constructor() {
     // A recording that was not sent does not follow the user into another chat.
     effect(() => {
-      this.store.openChatId();
+      this.chatId();
       untracked(() => this.recorder.cancel());
     });
   }
 
+  /** The unsent text of the open chat. */
+  protected draft(): string {
+    return this.drafts.text(this.chatId());
+  }
+
   protected changeText(text: string): void {
-    this.drafts.text.set(text);
-    const chatId = this.store.openChatId();
-    if (chatId && text.trim()) {
-      this.typing.userTyped(chatId);
+    this.drafts.set(this.chatId(), text);
+    if (text.trim()) {
+      this.typing.userTyped(this.chatId());
     }
   }
 
   protected addEmoji({emoji}: EmojiEvent): void {
-    this.changeText(this.drafts.text() + emoji.native);
+    this.changeText(this.draft() + emoji.native);
   }
 
   protected sendOnEnter(event: KeyboardEvent): void {
@@ -56,20 +62,11 @@ export class Composer {
   }
 
   protected async sendText(): Promise<void> {
-    const text = this.drafts.text();
-    if (!text) {
-      return;
-    }
-    const chatId = this.store.openChatId();
-    if (!await this.store.sendText(text)) {
-      return;
-    }
-    if (this.store.openChatId() === chatId) {
-      this.drafts.text.set('');
+    const chatId = this.chatId();
+    const text = this.draft();
+    if (text && await this.store.sendText(text)) {
+      this.drafts.set(chatId, '');
       this.showEmojis.set(false);
-    } else if (this.drafts.text() === text) {
-      // The user went back to the list, or to another chat, before the answer.
-      this.drafts.text.set('');
     }
   }
 
