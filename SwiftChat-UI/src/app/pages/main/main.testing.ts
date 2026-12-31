@@ -312,6 +312,13 @@ export class MainPage {
     await this.settle(10);
   }
 
+  /** The user goes to another browser tab, or comes back. */
+  async showTab(visible: boolean): Promise<void> {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visible ? 'visible' : 'hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await this.settle();
+  }
+
   async resize(phone: boolean): Promise<void> {
     this.phoneQuery.matches = phone;
     this.phoneQuery.dispatchEvent(new Event('change'));

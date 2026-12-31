@@ -64,11 +64,33 @@ describe('Main page: live events', () => {
       expect(stream.scrollTop).toBe(scrollTop);
     });
 
-    it('has told the server that a new message was seen once the message box is clicked', async () => {
-      const before = page.seenRequests.length;
-      await page.receiveText('news', 55);
-      await page.click(page.messageBox);
-      expect(page.seenRequests.slice(before)).toContain('chat-1');
+    describe('tells the server that a new message was seen', () => {
+      beforeEach(() => page.messageApi.setMessagesToSeen.mockClear());
+
+      it('at once, without a click', async () => {
+        await page.receiveText('news', 55);
+        expect(page.seenRequests).toEqual(['chat-1']);
+        await page.click(page.messageBox);
+        expect(page.seenRequests).toEqual(['chat-1']);
+      });
+
+      it('only when the user is back in a hidden tab, once for all messages', async () => {
+        await page.showTab(false);
+        await page.receiveText('news', 55);
+        await page.receiveText('more', 56);
+        expect(page.seenRequests).toEqual([]);
+        await page.showTab(true);
+        expect(page.seenRequests).toEqual(['chat-1']);
+      });
+
+      it('but nothing when the user comes back and nothing new arrived in that chat', async () => {
+        await page.showTab(false);
+        await page.receive({ type: 'SEEN', chatId: 'chat-1' });
+        await page.receiveText('other', 57, 'chat-2');
+        await page.showTab(true);
+        expect(page.seenRequests).toEqual([]);
+        expect(page.unread('Alan Turing')).toBe('2');
+      });
     });
 
     it('shows that the other person has seen the messages', async () => {
@@ -148,6 +170,28 @@ describe('Main page: live events', () => {
       }
     });
 
+    it('keeps the time of the last message in the chat list when it is edited', async () => {
+      await page.receive(EDIT_OF_THEIRS);
+      expect(page.preview('Ada Lovelace')).toBe('edited elsewhere');
+      expect(page.listTime('Ada Lovelace')).toBe('10:00');
+    });
+
+    it('keeps the editor and its draft when messages are seen, pinned or received', async () => {
+      await page.choose('Edit', 'mine');
+      await page.type('draft', page.editor);
+      for (const event of [
+        { type: 'SEEN', chatId: 'chat-1' },
+        { type: 'PIN', chatId: 'chat-1', messageId: 11, pinnedMessageId: 11 },
+        { type: 'MESSAGE', messageType: 'TEXT', chatId: 'chat-1', messageId: 55, content: 'news' },
+      ] as const) {
+        await page.receive(event);
+        expect(page.messages[0]).toBe('[editor]');
+        expect(page.editor.value).toBe('draft');
+      }
+      await page.click('Save');
+      expect(page.messages).toEqual(['draft', 'theirs', 'news']);
+    });
+
     it('closes the editor when the message is edited elsewhere', async () => {
       await page.choose('Edit', 'mine');
       await page.receive({
@@ -193,6 +237,16 @@ describe('Main page: live events', () => {
       });
       expect(page.chatNames).toEqual(['Katherine Johnson', 'Ada Lovelace', 'Alan Turing']);
       expect(page.preview('Katherine Johnson')).toBe('Voice message');
+      expect(page.unread('Katherine Johnson')).toBe('1');
+    });
+
+    it('adds a chat when the first message from someone new is an image', async () => {
+      await page.receive({
+        type: 'IMAGE', messageType: 'IMAGE', chatId: 'chat-3', messageId: 55, media: btoa('GIF89a'),
+        senderId: 'katherine', chatName: 'Katherine Johnson',
+      });
+      expect(page.chatNames).toEqual(['Katherine Johnson', 'Ada Lovelace', 'Alan Turing']);
+      expect(page.preview('Katherine Johnson')).toBe('Attachment');
       expect(page.unread('Katherine Johnson')).toBe('1');
     });
 

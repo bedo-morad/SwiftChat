@@ -104,6 +104,20 @@ describe('Main page: voice recording', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:1');
   });
 
+  it('keeps playing when the other person sees the voice message', async () => {
+    await record();
+    await page.click('Send voice message');
+    await page.click('Play voice message');
+    await page.receive({ type: 'SEEN', chatId: 'chat-1' });
+
+    expect(page.message(78).querySelector('[aria-label="Seen"]')).not.toBeNull();
+    expect(page.findButton('Pause voice message')).toBeDefined();
+    await page.click('Pause voice message');
+    await page.click('Play voice message');
+    expect(FakeAudio.played).toEqual(['blob:1', 'blob:1']);
+    expect(page.messageApi.getMessageMedia).not.toHaveBeenCalled();
+  });
+
   it('records again after sending', async () => {
     await record();
     await page.click('Send voice message');

@@ -43,6 +43,14 @@ describe('Main page: chats', () => {
       expect(page.chatNames).toEqual(['Ada Lovelace']);
     });
 
+    it('says so when the chats cannot be loaded', async () => {
+      await open();
+      page.chatApi.getChatsByRecipientId.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      await page.reload();
+      expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Could not load conversations. Try again.');
+      expect(page.chatNames).toEqual([]);
+    });
+
     it('offers account settings and logging out', async () => {
       await open();
       await page.click('Open account settings');
@@ -92,6 +100,19 @@ describe('Main page: chats', () => {
       expect(page.messages).toEqual(['from Alan']);
     });
 
+    it('says so when the messages cannot be loaded, and loads them when the chat is selected again', async () => {
+      await open();
+      page.messageApi.getMessagesByChatId.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      await page.openChat('Ada Lovelace');
+      expect(page.toast.error).toHaveBeenCalledExactlyOnceWith('Could not load messages. Try again.');
+      expect(page.openChatName).toBe('Ada Lovelace');
+      expect(page.messages).toEqual([]);
+
+      await page.openChat('Ada Lovelace');
+      expect(page.messages).toEqual(['mine', 'theirs']);
+      expect(page.toast.error).toHaveBeenCalledOnce();
+    });
+
     it('keeps the messages on screen when the same chat is selected again', async () => {
       await open();
       await page.openChat('Ada Lovelace');
@@ -109,6 +130,16 @@ describe('Main page: chats', () => {
       slow.next([theirs(51, 'from Alan')]);
       await page.settle();
       expect(page.messages).toEqual(['mine', 'theirs']);
+    });
+
+    it('shows whether someone is online as the contact list knows it', async () => {
+      await open();
+      await page.openChat('Ada Lovelace');
+      expect(page.text('.participant-status')).toBe('Offline');
+      page.chatApi.createChat.mockReturnValueOnce(of({ response: 'chat-1' }));
+      await page.click('Start a new conversation');
+      await page.openChat('Katherine Johnson');
+      expect(page.text('.participant-status')).toBe('Online');
     });
 
     it('starts at the newest message', async () => {
