@@ -100,6 +100,23 @@ describe('MessageList', () => {
     expect(stream.scrollTop).toBe(END);
   });
 
+  it('stays in place when messages only go, but not when one comes at the same time', async () => {
+    await show(mine(11), theirs(12), theirs(14));
+    stream.scrollTop = 5;
+    await show(mine(11), theirs(12));
+    expect(stream.scrollTop).toBe(5);
+    await show(mine(11), theirs(13));
+    expect(stream.scrollTop).toBe(END);
+  });
+
+  it('stays in place when a sent text moves above a message that came before its answer', async () => {
+    const text: ShownMessage = { ...mine(77), id: undefined, state: undefined, key: 'text-1' };
+    await show(theirs(78), text);
+    stream.scrollTop = 5;
+    await show({ ...text, id: 77 }, theirs(78));
+    expect(stream.scrollTop).toBe(5);
+  });
+
   it('stays at a message it jumped to, until another chat is opened', async () => {
     place(stream, 0, 600);
     place(get('[data-message-id="11"]'), -300, -250);

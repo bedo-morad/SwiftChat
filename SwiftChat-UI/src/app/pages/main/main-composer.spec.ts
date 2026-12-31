@@ -322,6 +322,17 @@ describe('Main page: composer', () => {
       expect(page.messages.at(-1)).toBe('first second third fourth');
     });
 
+    it('does not move someone who is reading old messages', async () => {
+      const failNow = failLater();
+      await page.send('on my way');
+      const stream = page.get('.message-stream');
+      scrollUp(stream);
+      const { scrollTop } = stream;
+      await failNow();
+      expect(page.messages).toEqual(['mine', 'theirs']);
+      expect(stream.scrollTop).toBe(scrollTop);
+    });
+
     it('comes back in its own chat when another one is open', async () => {
       const failNow = failLater();
       await page.send('for Ada');

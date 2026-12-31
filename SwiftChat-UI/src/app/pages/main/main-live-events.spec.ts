@@ -128,6 +128,15 @@ describe('Main page: live events', () => {
       expect(reloads.calls).toHaveLength(2);
     });
 
+    it('does not move someone who is reading old messages when a message is deleted', async () => {
+      const stream = page.get('.message-stream');
+      scrollUp(stream);
+      const { scrollTop } = stream;
+      await page.receive({ type: 'DELETED', chatId: 'chat-1', messageId: 12 });
+      expect(page.messages).toEqual(['mine']);
+      expect(stream.scrollTop).toBe(scrollTop);
+    });
+
     it('closes the menu, the editor and the delete question of a deleted message', async () => {
       await page.toggleMenu('mine');
       await page.receive({ type: 'DELETED', chatId: 'chat-1', messageId: 11 });

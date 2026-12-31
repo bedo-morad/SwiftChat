@@ -1,6 +1,6 @@
 import {afterRenderEffect, Component, computed, ElementRef, inject, linkedSignal, OnDestroy, output, signal, untracked, viewChild} from '@angular/core';
 import {ChatStore} from '../../../chat/chat-store/chat-store';
-import {messageKey} from '../../../chat/chat-store/shown-message';
+import {messageKey, ShownMessage} from '../../../chat/chat-store/shown-message';
 import {TypingTracker} from '../../../chat/typing-tracker';
 import {MessageResponse} from '../../../services/models/message-response';
 import {KeycloakService} from '../../../utils/keycloak/keycloak-service';
@@ -57,12 +57,8 @@ export class MessageList implements OnDestroy {
   private highlightTimer: ReturnType<typeof setTimeout> | undefined;
   /** New messages do not scroll the conversation before this time. Another chat starts afresh. */
   private readonly stayUntil = linkedSignal({source: this.store.openChatId, computation: () => 0});
-  /** Changes when another chat is opened or a message comes or goes, but not when one is sent, seen, edited or pinned. */
-  private readonly listedMessages = computed(() => {
-    const messages = this.store.messages();
-    const last = messages.at(-1);
-    return [this.store.openChatId(), messages.length, last && messageKey(last)].join('|');
-  });
+  /** What was on screen when it last looked for new messages. */
+  private shown: {chatId?: string; keys: ReadonlySet<string | number | undefined>} = {keys: new Set()};
 
   protected readonly messageKey = messageKey;
   protected readonly isTyping = computed(() => this.typing.chatIds().has(this.store.openChatId()!));
@@ -87,8 +83,9 @@ export class MessageList implements OnDestroy {
 
   constructor() {
     afterRenderEffect(() => {
-      this.listedMessages();
-      untracked(() => this.showNewest());
+      const chatId = this.store.openChatId();
+      const messages = this.store.messages();
+      untracked(() => this.followNewMessages(chatId, messages));
     });
   }
 
@@ -209,7 +206,14 @@ export class MessageList implements OnDestroy {
     }
   }
 
-  private showNewest(): void {
+  /** Scrolls to the end when another chat is opened or a message is added, but not when one goes or changes. */
+  private followNewMessages(chatId: string | undefined, messages: ShownMessage[]): void {
+    const {chatId: shownChatId, keys} = this.shown;
+    this.shown = {chatId, keys: new Set(messages.map(messageKey))};
+    const isNew = (message: ShownMessage) => !keys.has(messageKey(message));
+    if (chatId === shownChatId && !messages.some(isNew)) {
+      return;
+    }
     if (this.editedMessage()) {
       // It would leave the view. The next message after it is closed scrolls again.
       this.stickToBottom().stopFollowing();
