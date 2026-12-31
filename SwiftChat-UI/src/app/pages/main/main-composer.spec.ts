@@ -28,6 +28,13 @@ describe('Main page: composer', () => {
     };
   }
 
+  /** Lets promises finish. Rendering waits for a timer, and those stand still. */
+  async function withoutRendering(): Promise<void> {
+    for (let i = 0; i < 20; i++) {
+      await Promise.resolve();
+    }
+  }
+
   describe('text', () => {
     it.each([
       ['the button', () => page.click('Send message')],
@@ -244,6 +251,17 @@ describe('Main page: composer', () => {
       await page.type('see you');
       await failNow();
       expect(page.messageBox.value).toBe('on my way see you');
+    });
+
+    it('stays when a key is pressed before the page is rendered again', async () => {
+      const answer = new Subject<MessageResponse>();
+      page.messageApi.saveMessage.mockReturnValueOnce(answer);
+      await page.send('important');
+      await page.type('x');
+      answer.error({ status: 500 });
+      await withoutRendering();
+      await page.type(`${page.messageBox.value}y`);
+      expect(page.messageBox.value).toBe('important xy');
     });
 
     it('comes back together with those waiting behind it, in the same order and with one notice', async () => {

@@ -79,10 +79,11 @@ export class Composer {
       return;
     }
     this.drafts.set(chatId, '');
-    this.showDraft(); // Without waiting for the next render: a key may be pressed before it.
+    this.showDraft();
     this.showEmojis.set(false);
     if (!await this.store.sendText(text)) {
       this.drafts.putBack(chatId, text);
+      this.showDraft();
     }
   }
 
@@ -113,6 +114,10 @@ export class Composer {
     }
   }
 
+  /**
+   * Call it after changing the draft here, without waiting for the next render: a key pressed
+   * before that would save the old text of the box as the draft.
+   */
   private showDraft(): void {
     const box = this.messageBox()?.nativeElement;
     const draft = this.draft();
