@@ -9,8 +9,8 @@ import {MessageService} from '../../services/services/message.service';
 import {ToastService} from '../../utils/toast/toast-service';
 import {ChatEvent, DeletedEvent, EditEvent, NewMessageEvent} from '../chat-event';
 import {ChatSocket} from '../chat-socket';
-import {Chats} from './chats';
 import {Conversation} from './conversation';
+import {LoadedChats} from './loaded-chats';
 import {MessageSender} from './message-sender';
 import {SeenMarker} from './seen-marker';
 
@@ -28,14 +28,14 @@ export class ChatStore implements OnDestroy {
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly chatList = new Chats();
+  private readonly loadedChats = new LoadedChats();
   private readonly conversation = new Conversation();
-  private readonly seenMarker = new SeenMarker(this.chatList.openChatId);
+  private readonly seenMarker = new SeenMarker(this.loadedChats.openChatId);
 
-  readonly chats = this.chatList.list;
-  readonly openChat = this.chatList.openChat;
+  readonly chats = this.loadedChats.list;
+  readonly openChat = this.loadedChats.openChat;
   /** Prefer it when only the id matters: `openChat` changes with every preview. */
-  readonly openChatId = this.chatList.openChatId;
+  readonly openChatId = this.loadedChats.openChatId;
   /** The messages of the open chat, oldest first. */
   readonly messages = this.conversation.messages;
   readonly pinnedMessage = computed(() => {
@@ -47,9 +47,9 @@ export class ChatStore implements OnDestroy {
   readonly favoritePending = this.favoriteRequested.asReadonly();
   private readonly pinRequested = signal(false);
   readonly pinPending = this.pinRequested.asReadonly();
-  private readonly editingId = signal<number | null>(null);
+  private readonly savingEditId = signal<number | null>(null);
   /** The message whose new text is being saved. */
-  readonly pendingEditId = this.editingId.asReadonly();
+  readonly pendingEditId = this.savingEditId.asReadonly();
 
   /** Loads the chats and follows the live events. Call it once. */
   start(): void {
@@ -67,19 +67,19 @@ export class ChatStore implements OnDestroy {
   /** @param chat a listed chat, or one from the contact list, which has fewer fields */
   open(chat: ChatResponse): void {
     const chatId = chat.id!;
-    this.editingId.set(null);
+    this.savingEditId.set(null);
     if (chatId !== this.openChatId()) {
       this.conversation.clear();
     }
-    this.chatList.open(chat);
+    this.loadedChats.open(chat);
     this.loadMessages(chatId, () => this.toast.error('Could not load messages. Try again.'));
     this.seenMarker.mark();
   }
 
   close(): void {
-    this.editingId.set(null);
+    this.savingEditId.set(null);
     this.conversation.clear();
-    this.chatList.close();
+    this.loadedChats.close();
   }
 
   toggleFavorite(): void {
@@ -91,17 +91,17 @@ export class ChatStore implements OnDestroy {
     const favorite = !chat.favoritedAt;
     const favoritedAt = favorite ? new Date().toISOString() : undefined;
     this.favoriteRequested.set(true);
-    this.chatList.update(chatId, {favoritedAt});
+    this.loadedChats.update(chatId, {favoritedAt});
     this.chatService.setFavorite({chatId, body: {favorite}}).subscribe({
       next: saved => {
         this.favoriteRequested.set(false);
-        this.chatList.update(chatId, {favoritedAt: saved.favoritedAt});
+        this.loadedChats.update(chatId, {favoritedAt: saved.favoritedAt});
       },
       error: () => {
         this.favoriteRequested.set(false);
         // The list may have been loaded again meanwhile, which is newer.
-        if (this.chatList.find(chatId)?.favoritedAt === favoritedAt) {
-          this.chatList.update(chatId, {favoritedAt: chat.favoritedAt});
+        if (this.loadedChats.find(chatId)?.favoritedAt === favoritedAt) {
+          this.loadedChats.update(chatId, {favoritedAt: chat.favoritedAt});
         }
         this.toast.error('Could not update favorite. Try again.');
       }
@@ -121,7 +121,7 @@ export class ChatStore implements OnDestroy {
     request.subscribe({
       next: saved => {
         this.pinRequested.set(false);
-        this.chatList.update(saved.chatId ?? chatId, {pinnedMessageId: saved.pinnedMessageId});
+        this.loadedChats.update(saved.chatId ?? chatId, {pinnedMessageId: saved.pinnedMessageId});
       },
       error: () => {
         this.pinRequested.set(false);
@@ -132,8 +132,8 @@ export class ChatStore implements OnDestroy {
 
   editMessage(messageId: number, content: string): void {
     const chatId = this.openChatId();
-    const finish = () => this.editingId.update(id => id === messageId ? null : id);
-    this.editingId.set(messageId);
+    const finish = () => this.savingEditId.update(id => id === messageId ? null : id);
+    this.savingEditId.set(messageId);
     this.messageService.editMessage({messageId, body: {content}}).subscribe({
       next: saved => {
         finish();
@@ -155,7 +155,7 @@ export class ChatStore implements OnDestroy {
     const wasPinned = this.openChat()?.pinnedMessageId === messageId;
     this.conversation.hide(messageId);
     if (wasPinned) {
-      this.chatList.update(chatId, {pinnedMessageId: null});
+      this.loadedChats.update(chatId, {pinnedMessageId: null});
     }
     this.messageService.deleteMessage({messageId}).subscribe({
       next: () => {
@@ -174,8 +174,8 @@ export class ChatStore implements OnDestroy {
         if (removed && this.openChatId() === chatId) {
           this.conversation.restore(removed);
         }
-        if (wasPinned && this.chatList.find(chatId)?.pinnedMessageId == null) {
-          this.chatList.update(chatId, {pinnedMessageId: messageId});
+        if (wasPinned && this.loadedChats.find(chatId)?.pinnedMessageId == null) {
+          this.loadedChats.update(chatId, {pinnedMessageId: messageId});
         }
         this.toast.error('Could not delete message. Try again.');
       }
@@ -220,7 +220,7 @@ export class ChatStore implements OnDestroy {
   private loadChats(onError = () => {}): void {
     const before = this.chats();
     this.chatService.getChatsByRecipientId().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: loaded => this.chatList.merge(before, loaded),
+      next: loaded => this.loadedChats.merge(before, loaded),
       error: onError
     });
   }
@@ -275,12 +275,12 @@ export class ChatStore implements OnDestroy {
         return this.applyDeletedEvent(event);
       case 'PIN':
       case 'UNPIN':
-        return this.chatList.update(event.chatId, {pinnedMessageId: event.pinnedMessageId});
+        return this.loadedChats.update(event.chatId, {pinnedMessageId: event.pinnedMessageId});
     }
   }
 
   private applyNewMessage(event: NewMessageEvent): void {
-    this.chatList.receive(event);
+    this.loadedChats.receive(event);
     if (event.chatId === this.openChatId()) {
       this.conversation.append({
         id: event.messageId,
@@ -299,7 +299,7 @@ export class ChatStore implements OnDestroy {
     if (!chatId || chatId !== this.openChatId()) {
       this.loadChats();
     } else if (this.conversation.has(messageId)) {
-      this.editingId.update(id => id === messageId ? null : id);
+      this.savingEditId.update(id => id === messageId ? null : id);
       this.applyEdit(messageId, content, editedAt);
     } else {
       // Not loaded yet. A running request may have read it before the edit.
@@ -312,7 +312,7 @@ export class ChatStore implements OnDestroy {
     const wasListed = this.conversation.has(messageId);
     this.conversation.remove(messageId);
     if (isOpen && this.openChat()?.pinnedMessageId === messageId) {
-      this.chatList.update(chatId, {pinnedMessageId: null});
+      this.loadedChats.update(chatId, {pinnedMessageId: null});
     }
     if (!isOpen || wasListed) {
       this.loadChats();
@@ -323,13 +323,13 @@ export class ChatStore implements OnDestroy {
     this.conversation.edit(messageId, content, editedAt);
     const last = this.messages().at(-1);
     if (last?.id === messageId) {
-      this.chatList.update(this.openChatId(), {lastMessage: content, lastMessageTime: last.createdAt});
+      this.loadedChats.update(this.openChatId(), {lastMessage: content, lastMessageTime: last.createdAt});
     }
   }
 
   /** A chat that was left meanwhile only gets the new preview. */
   private addSent(chatId: string, message: MessageResponse, audio?: Blob): void {
-    this.chatList.update(chatId, {lastMessage: message.content, lastMessageTime: message.createdAt});
+    this.loadedChats.update(chatId, {lastMessage: message.content, lastMessageTime: message.createdAt});
     if (this.openChatId() === chatId) {
       this.conversation.append(message, audio);
     }

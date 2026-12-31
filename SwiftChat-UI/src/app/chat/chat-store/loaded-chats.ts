@@ -7,7 +7,7 @@ import {mergeChats} from './merge-chats';
  * The user's chats and which one is open. The open chat is always listed.
  * Part of `ChatStore`, which makes the requests.
  */
-export class Chats {
+export class LoadedChats {
   private readonly chats = signal<ChatResponse[]>([]);
   readonly list = this.chats.asReadonly();
 
