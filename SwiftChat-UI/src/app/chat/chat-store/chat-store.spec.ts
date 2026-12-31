@@ -538,6 +538,22 @@ describe('ChatStore', () => {
       expect(store.messages().every(({ state }) => state === 'SEEN')).toBe(true);
     });
 
+    it('loads the messages once after several texts, also when each of them was seen', async () => {
+      const answers = Array.from({ length: 5 }, () => hold<MessageResponse>(messageApi.saveMessage));
+      answers.forEach((_, index) => void store.sendText(`text ${80 + index}`));
+      serverHas(...answers.map((_, index) => mine(80 + index, undefined, { state: 'SEEN' })));
+      messageApi.getMessagesByChatId.mockClear();
+      for (const [index, answer] of answers.entries()) {
+        expect(messageApi.getMessagesByChatId).not.toHaveBeenCalled();
+        seen();
+        answer.next({ id: 80 + index });
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(messageApi.getMessagesByChatId).toHaveBeenCalledOnce();
+      expect(ids()).toEqual([80, 81, 82, 83, 84]);
+      expect(store.messages().every(({ state }) => state === 'SEEN')).toBe(true);
+    });
+
     it('loads nothing when no one saw it, when another chat was seen or when it was seen before sending', async () => {
       seen();
       const answer = hold<MessageResponse>(messageApi.saveMessage);

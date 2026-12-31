@@ -198,10 +198,16 @@ export class ChatStore implements OnDestroy {
     if (!chat) {
       return [content];
     }
-    return this.textQueue.add(chat.id!, content, async text => {
-      const sent = this.showWhenSent(chat, this.messageSender.text(chat, text));
-      return await firstValueFrom(sent, {defaultValue: null}) !== null;
-    });
+    // Texts that wait count as well, so that the messages are not loaded again after each one.
+    this.sendStarted(chat.id!);
+    try {
+      return await this.textQueue.add(chat.id!, content, async text => {
+        const sent = this.showWhenSent(chat, this.messageSender.text(chat, text));
+        return await firstValueFrom(sent, {defaultValue: null}) !== null;
+      });
+    } finally {
+      this.sendFinished(chat.id!);
+    }
   }
 
   /** Sends an image to the open chat. */
