@@ -47,7 +47,7 @@ export class Chats {
     if (chat) {
       const unreadCount = id === this.openId() ? chat.unreadCount : (chat.unreadCount ?? 0) + 1;
       this.update(id, {lastMessage, lastMessageTime, unreadCount});
-    } else if (event.type !== 'IMAGE') {
+    } else {
       this.chats.update(chats =>
         [{id, senderId, recipientId, name, lastMessage, lastMessageTime, unreadCount: 1}, ...chats]);
     }

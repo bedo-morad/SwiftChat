@@ -196,6 +196,16 @@ describe('Main page: live events', () => {
       expect(page.unread('Katherine Johnson')).toBe('1');
     });
 
+    it('adds a chat when the first message from someone new is an image', async () => {
+      await page.receive({
+        type: 'IMAGE', messageType: 'IMAGE', chatId: 'chat-3', messageId: 55, media: btoa('GIF89a'),
+        senderId: 'katherine', chatName: 'Katherine Johnson',
+      });
+      expect(page.chatNames).toEqual(['Katherine Johnson', 'Ada Lovelace', 'Alan Turing']);
+      expect(page.preview('Katherine Johnson')).toBe('Attachment');
+      expect(page.unread('Katherine Johnson')).toBe('1');
+    });
+
     it.each([
       ['EDIT', { type: 'EDIT', messageType: 'TEXT', content: 'changed', editedAt: '2026-01-01T12:00:00' }],
       ['DELETED', { type: 'DELETED' }],
