@@ -24,6 +24,14 @@ describe('mergeChats', () => {
     expect(alan.unreadCount).toBe(1);
   });
 
+  it('takes the higher number of unread messages, but none for a chat that was read meanwhile', () => {
+    const unreadAfter = (onScreen: number, loaded: number) =>
+      mergeChats([ADA], [{ ...ADA, unreadCount: loaded }], new Map([['chat-1', { unreadCount: onScreen }]]), undefined)[0].unreadCount;
+    expect(unreadAfter(2, 52)).toBe(52);
+    expect(unreadAfter(2, 1)).toBe(2);
+    expect(unreadAfter(0, 5)).toBe(0);
+  });
+
   it('keeps a missing chat only when it is open or changed meanwhile', () => {
     const current = [NEW, ADA];
     expect(mergeChats(current, [ADA], NONE, undefined)).toEqual([ADA]);

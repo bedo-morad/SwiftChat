@@ -1,7 +1,7 @@
 import {HttpErrorResponse} from '@angular/common/http';
 import {computed, DestroyRef, inject, Injectable, OnDestroy, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {finalize, firstValueFrom, Observable, take, tap} from 'rxjs';
+import {finalize, firstValueFrom, Observable, Subscription, take, tap} from 'rxjs';
 import {ChatResponse} from '../../services/models/chat-response';
 import {MessageResponse} from '../../services/models/message-response';
 import {ChatService} from '../../services/services/chat.service';
@@ -51,6 +51,10 @@ export class ChatStore implements OnDestroy {
   private readonly savingEditId = signal<number | null>(null);
   /** The message whose new text is being saved. */
   readonly pendingEditId = this.savingEditId.asReadonly();
+
+  private chatsRequest = Subscription.EMPTY;
+  /** Tells the user that the chats could not be loaded. Kept when a silent request replaces the one it was for. */
+  private onChatsError: (() => void) | undefined;
 
   /** Messages on their way to the server, and whether someone saw their chat meanwhile. */
   private readonly runningSends = new Set<{readonly chatId: string | undefined; chatSeen: boolean}>();
@@ -215,18 +219,24 @@ export class ChatStore implements OnDestroy {
     return this.conversation.localAudioUrl(message);
   }
 
-  /** @param onError not given after a live event, whose lost change the next load brings */
-  private loadChats(onError = () => {}, mayLoadAgain = true): void {
-    const load = this.loadedChats.startLoad(this.savingFavorite());
-    this.chatService.getChatsByRecipientId().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+  /**
+   * A request that is still running is cancelled, because the new answer is newer.
+   *
+   * @param onError not given after a live event, whose lost change the next load brings
+   */
+  private loadChats(onError?: () => void): void {
+    this.chatsRequest.unsubscribe();
+    this.onChatsError = onError ?? this.onChatsError;
+    this.loadedChats.startLoad(this.savingFavorite());
+    this.chatsRequest = this.chatService.getChatsByRecipientId().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: loaded => {
-        const mayBeWrong = this.loadedChats.finishLoad(load, loaded);
-        if (mayBeWrong && mayLoadAgain) {
-          // Only once, or a busy chat would keep it loading. A small error may stay until the next load.
-          this.loadChats(undefined, false);
-        }
+        this.onChatsError = undefined;
+        this.loadedChats.finishLoad(loaded);
       },
-      error: onError
+      error: () => {
+        this.onChatsError?.();
+        this.onChatsError = undefined;
+      }
     });
   }
 

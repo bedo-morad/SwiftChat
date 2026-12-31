@@ -3,14 +3,6 @@ import {ChatResponse} from '../../services/models/chat-response';
 import {NewMessageEvent} from '../chat-event';
 import {mergeChats} from './merge-chats';
 
-/** A request for the chats that is still running. */
-interface ChatsLoad {
-  /** What changed on screen since it started, by chat id. Its answer may not have it yet. */
-  readonly changes: Map<string | undefined, Partial<ChatResponse>>;
-  /** Whether a message was counted as unread since then. */
-  countedUnread: boolean;
-}
-
 /**
  * The user's chats and which one is open. The open chat is always listed.
  * Part of `ChatStore`, which makes the requests.
@@ -23,13 +15,13 @@ export class LoadedChats {
   readonly openChatId = this.openId.asReadonly();
   readonly openChat = computed(() => this.find(this.openId()));
 
-  /** In the order they started. A failed one goes with the next answer. */
-  private readonly loads = new Set<ChatsLoad>();
+  /** What changed on screen since the last request for the chats, by chat id. */
+  private changes = new Map<string | undefined, Partial<ChatResponse>>();
 
   /** @param chat a listed chat, or one from the contact list, which has fewer fields */
   open(chat: ChatResponse): void {
     if (this.find(chat.id)) {
-      this.change(chat.id, {recipientOnline: chat.recipientOnline});
+      this.changeOnScreen(chat.id, {recipientOnline: chat.recipientOnline});
     } else {
       this.chats.update(chats => [chat, ...chats]);
     }
@@ -45,10 +37,10 @@ export class LoadedChats {
     return this.chats().find(chat => chat.id === chatId);
   }
 
-  /** The new values also outlast the answers to loads that are running. */
+  /** Changes a chat on screen, and keeps that when the answer to a running request arrives. */
   update(chatId: string | undefined, changes: Partial<ChatResponse>): void {
-    this.loads.forEach(load => load.changes.set(chatId, {...load.changes.get(chatId), ...changes}));
-    this.change(chatId, changes);
+    this.changes.set(chatId, {...this.changes.get(chatId), ...changes});
+    this.changeOnScreen(chatId, changes);
   }
 
   /** Shows a new message in the list, and counts it as unread unless its chat is open. */
@@ -57,45 +49,28 @@ export class LoadedChats {
     if (!this.find(id)) {
       this.chats.update(chats => [{id, senderId, recipientId, name}, ...chats]);
     }
-    this.update(id, {lastMessage: previewText(event), lastMessageTime: new Date().toString()});
-    if (id !== this.openId()) {
-      this.update(id, {unreadCount: (this.find(id)?.unreadCount ?? 0) + 1});
-      this.loads.forEach(load => load.countedUnread = true);
-    }
+    this.update(id, {
+      lastMessage: previewText(event),
+      lastMessageTime: new Date().toString(),
+      unreadCount: id === this.openId() ? 0 : (this.find(id)?.unreadCount ?? 0) + 1
+    });
   }
 
   /**
-   * Call it before requesting the chats, and `finishLoad` with the answer.
+   * Call it before every request for the chats, and `finishLoad` with the answer. The new
+   * answer has what changed before, so only later changes are kept.
    *
    * @param unsaved a change on screen that is still being saved, so the answer may not have it
    */
-  startLoad(unsaved: ChatResponse | null): ChatsLoad {
-    const load = {changes: new Map(unsaved ? [[unsaved.id, unsaved]] : []), countedUnread: false};
-    this.loads.add(load);
-    return load;
+  startLoad(unsaved: ChatResponse | null): void {
+    this.changes = new Map(unsaved ? [[unsaved.id, unsaved]] : []);
   }
 
-  /**
-   * Does nothing when a request that started later has been answered already.
-   *
-   * @returns whether unread counts may be wrong, because a message was counted on top of
-   *   the old number and nobody knows whether the loaded one includes it
-   */
-  finishLoad(load: ChatsLoad, loaded: ChatResponse[]): boolean {
-    if (!this.loads.has(load)) {
-      return false;
-    }
-    for (const started of this.loads) {
-      this.loads.delete(started);
-      if (started === load) {
-        break;
-      }
-    }
-    this.chats.update(chats => mergeChats(chats, loaded, load.changes, this.openId()));
-    return load.countedUnread;
+  finishLoad(loaded: ChatResponse[]): void {
+    this.chats.update(chats => mergeChats(chats, loaded, this.changes, this.openId()));
   }
 
-  private change(chatId: string | undefined, changes: Partial<ChatResponse>): void {
+  private changeOnScreen(chatId: string | undefined, changes: Partial<ChatResponse>): void {
     this.chats.update(chats => chats.map(chat => chat.id === chatId ? {...chat, ...changes} : chat));
   }
 }

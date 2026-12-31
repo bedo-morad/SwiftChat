@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { config, delay, of, Subject, throwError } from 'rxjs';
+import { config, of, Subject, throwError } from 'rxjs';
 
 import { stubChatApi, stubKeycloak, stubMessageApi } from '../../pages/main/api-stubs.testing';
 import { ADA, ALAN, Incoming, ME, mine, theirs } from '../../pages/main/test-data.testing';
@@ -102,7 +102,6 @@ describe('ChatStore', () => {
 
     it('keeps a chat that someone else started meanwhile', () => {
       receiveText(31, 'chat-3');
-      hold(chatApi.getChatsByRecipientId);
       answer.next([ADA, ALAN]);
       expect(listed('chat-3')).toMatchObject({ lastMessage: 'text 31', unreadCount: 1 });
     });
@@ -137,7 +136,6 @@ describe('ChatStore', () => {
       store.open(ADA);
       await store.sendText('on my way');
       receiveText(22, 'chat-2');
-      hold(chatApi.getChatsByRecipientId);
       answer.next([ADA, ALAN]);
       expect(listed('chat-1')).toMatchObject({ lastMessage: 'on my way', unreadCount: 0 });
       expect(new Date(listed('chat-1')!.lastMessageTime!)).toEqual(new Date());
@@ -168,54 +166,80 @@ describe('ChatStore', () => {
     expect(store.openChat()?.favoritedAt).toBeFalsy();
   });
 
-  describe('when messages arrive while the chats are loading', () => {
+  describe('unread messages, when the chats are loading', () => {
+    let answer: Subject<ChatResponse[]>;
     const unread = (chat: ChatResponse, unreadCount: number) => ({ ...chat, unreadCount });
 
-    beforeEach(() => chatApi.getChatsByRecipientId.mockClear());
-    const loads = () => chatApi.getChatsByRecipientId.mock.calls.length;
-
-    it('counts them, and loads the chats once more for those missed before', () => {
-      const first = hold<ChatResponse[]>(chatApi.getChatsByRecipientId);
-      const second = hold<ChatResponse[]>(chatApi.getChatsByRecipientId);
-      reconnected.next();
-      receiveText(22, 'chat-2');
-      first.next([ADA, unread(ALAN, 1)]);
-      expect(listed('chat-2')).toMatchObject({ lastMessage: 'text 22', unreadCount: 2 });
-      expect(loads()).toBe(2);
-      second.next([ADA, { ...unread(ALAN, 5), lastMessage: 'text 22' }]);
-      expect(listed('chat-2')).toMatchObject({ lastMessage: 'text 22', unreadCount: 5 });
-      expect(loads()).toBe(2);
-    });
-
-    it('does not go on loading while more of them arrive', () => {
-      chatApi.getChatsByRecipientId.mockImplementation(() => {
-        receiveText(100 + loads(), 'chat-2');
-        return of([ADA, ALAN]).pipe(delay(10));
-      });
-      reconnected.next();
-      vi.advanceTimersByTime(1000);
-      expect(loads()).toBe(2);
-      expect(listed('chat-2')).toMatchObject({ unreadCount: 3 });
-    });
-
-    it('loads no second time for a message in the open chat', () => {
+    beforeEach(() => {
       store.open(ADA);
-      const answer = hold<ChatResponse[]>(chatApi.getChatsByRecipientId);
+      answer = hold(chatApi.getChatsByRecipientId);
       reconnected.next();
+    });
+
+    it('include one that arrives meanwhile and is not in the answer', () => {
+      receiveText(22, 'chat-2');
+      answer.next([ADA, unread(ALAN, 1)]);
+      expect(listed('chat-2')).toMatchObject({ lastMessage: 'text 22', unreadCount: 2 });
+    });
+
+    it('include all that were missed, also when one arrives meanwhile and later loads fail', () => {
+      receiveText(22, 'chat-2');
+      chatApi.getChatsByRecipientId.mockReturnValue(throwError(() => new Error('fail')));
+      answer.next([ADA, unread(ALAN, 52)]);
+      expect(listed('chat-2')).toMatchObject({ lastMessage: 'text 22', unreadCount: 52 });
+    });
+
+    it('do not include those of a chat that is opened and left meanwhile', () => {
+      store.open(ALAN);
+      store.open(ADA);
+      answer.next([ADA, unread(ALAN, 1)]);
+      expect(listed('chat-2')?.unreadCount).toBe(0);
+    });
+
+    it('do not include one that arrived in the open chat, when that is left meanwhile', () => {
       receiveText(4);
-      answer.next([ADA, ALAN]);
-      expect(loads()).toBe(1);
+      store.open(ALAN);
+      answer.next([unread(ADA, 1), ALAN]);
+      expect(listed('chat-1')).toMatchObject({ lastMessage: 'text 4', unreadCount: 0 });
     });
   });
 
-  it('ignores an older list of chats that arrives after a newer one', () => {
-    const older = hold<ChatResponse[]>(chatApi.getChatsByRecipientId);
-    const newer = hold<ChatResponse[]>(chatApi.getChatsByRecipientId);
-    reconnected.next();
-    reconnected.next();
-    newer.next([ADA, { ...ALAN, lastMessage: 'newer' }]);
-    older.next([ADA, { ...ALAN, lastMessage: 'older' }]);
-    expect(listed('chat-2')?.lastMessage).toBe('newer');
+  describe('when the chats are loaded again before the answer', () => {
+    let older: Subject<ChatResponse[]>;
+
+    beforeEach(() => {
+      store.open(ADA);
+      older = hold(chatApi.getChatsByRecipientId);
+      reconnected.next();
+    });
+
+    it('ignores the older list', () => {
+      chatApi.getChatsByRecipientId.mockReturnValueOnce(of([ADA, { ...ALAN, lastMessage: 'newer' }]));
+      reconnected.next();
+      older.next([ADA, { ...ALAN, lastMessage: 'older' }]);
+      expect(listed('chat-2')?.lastMessage).toBe('newer');
+    });
+
+    it('says nothing when the older request fails after the newer one succeeded', () => {
+      reconnected.next();
+      older.error(new Error('fail'));
+      expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('says so once when a live event caused the newer request and that fails', () => {
+      for (const messageId of [98, 99]) {
+        chatApi.getChatsByRecipientId.mockReturnValueOnce(throwError(() => new Error('fail')));
+        receive({ type: 'DELETED', chatId: 'chat-2', messageId });
+      }
+      expect(toast).toHaveBeenCalledExactlyOnceWith('Could not load new messages. Try again.');
+    });
+
+    it('keeps a star that is still being saved', () => {
+      hold<ChatFavoriteResponse>(chatApi.setFavorite);
+      store.toggleFavorite();
+      reconnected.next();
+      expect(store.openChat()?.favoritedAt).toBeTruthy();
+    });
   });
 
   describe('when a chat is left and opened again', () => {

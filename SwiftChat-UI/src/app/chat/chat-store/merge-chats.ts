@@ -16,7 +16,12 @@ export function mergeChats(
 ): ChatResponse[] {
   const merged = loaded.map(chat => {
     const newest = {...chat, ...changes.get(chat.id)};
-    return chat.id === openChatId ? {...newest, unreadCount: 0} : newest;
+    if (chat.id === openChatId) {
+      return {...newest, unreadCount: 0};
+    }
+    // 0 means that the chat was read meanwhile. Otherwise either number can miss messages: the
+    // loaded one the latest, and the one on screen those sent while disconnected.
+    return {...newest, unreadCount: newest.unreadCount && Math.max(newest.unreadCount, chat.unreadCount ?? 0)};
   });
   // Such as a chat just started from the contact list, or by someone's first message.
   const loadedIds = new Set(loaded.map(chat => chat.id));
