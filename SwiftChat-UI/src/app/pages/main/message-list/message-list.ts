@@ -214,8 +214,10 @@ export class MessageList implements OnDestroy {
     if (chatId === shownChatId && !messages.some(isNew)) {
       return;
     }
-    if (this.editedMessage()) {
-      // It would leave the view. The next message after it is closed scrolls again.
+    const last = messages.at(-1);
+    const isOwnNew = !!last && isNew(last) && this.isOwn(last);
+    if (this.editedMessage() && !isOwnNew) {
+      // The editor would leave the view. Only what the user sends meanwhile is worth that.
       this.stickToBottom().stopFollowing();
     } else if (Date.now() >= this.stayUntil()) {
       this.stickToBottom().scrollToBottom();

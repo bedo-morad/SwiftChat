@@ -229,6 +229,16 @@ describe('Main page: live events', () => {
       expect(stream.scrollTop).toBe(END);
     });
 
+    it('scrolls to a text that the user sends while the editor is open, and keeps the draft', async () => {
+      await page.choose('Edit', 'mine');
+      await page.type('draft', page.editor);
+      const stream = page.get('.message-stream');
+      scrollUp(stream);
+      await page.send('on my way');
+      expect(stream.scrollTop).toBe(END);
+      expect(page.editor.value).toBe('draft');
+    });
+
     it('closes the editor when the message is edited elsewhere', async () => {
       await page.choose('Edit', 'mine');
       await page.receive({
