@@ -1,0 +1,12 @@
+<!-- A click in here does not close an open menu, as one beside it does. -->
+<div class="message-editor" (click)="$event.stopPropagation()">
+  <span class="message-editor-label">EDITING</span>
+  <textarea #textBox class="message-editor-input" aria-label="Edit message" placeholder="Edit message…"
+            [value]="draft()" (input)="draft.set(textBox.value)" (keydown)="handleKeydown($event)"></textarea>
+  <div class="message-editor-footer">
+    <button class="message-editor-cancel" type="button" [disabled]="saving()"
+            (click)="cancelled.emit()">Cancel</button>
+    <button class="message-editor-save" type="button" [disabled]="!draft().trim() || saving()"
+            (click)="save()">Save</button>
+  </div>
+</div>

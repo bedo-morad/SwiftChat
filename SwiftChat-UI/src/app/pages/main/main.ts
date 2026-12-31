@@ -4,11 +4,11 @@ import {ChatResponse} from '../../services/models/chat-response';
 import {KeycloakService} from '../../utils/keycloak/keycloak-service';
 import {MessageResponse} from '../../services/models/message-response';
 import {DatePipe} from '@angular/common';
-import {FormsModule} from '@angular/forms';
 import {ChatSocket} from '../../chat/chat-socket';
 import {ChatStore} from '../../chat/chat-store/chat-store';
 import {TypingTracker} from '../../chat/typing-tracker';
 import {PhoneNavigation} from './phone-navigation';
+import {MessageEditor} from './message-list/message-bubble/message-editor/message-editor';
 import {VoiceBubble} from './message-list/message-bubble/voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './message-list/image-viewer/image-viewer';
 import {StickToBottom} from './message-list/stick-to-bottom';
@@ -27,7 +27,7 @@ const DIALOG_SCREEN = 'dialog';
     ChatList,
     Composer,
     DatePipe,
-    FormsModule,
+    MessageEditor,
     VoiceBubble,
     ImageViewer,
     StickToBottom
@@ -72,7 +72,6 @@ export class Main implements OnInit, OnDestroy {
         : [];
     });
   });
-  editDraft = '';
   private suppressScrollUntil = 0;
   // Key of the chat/message-list state we last auto-scrolled for. Opening/closing
   // the message menu (or any other unrelated change) must not move the stream.
@@ -81,7 +80,6 @@ export class Main implements OnInit, OnDestroy {
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
   @ViewChild(StickToBottom) private stickToBottom?: StickToBottom;
   @ViewChild('deleteCancelButton') deleteCancelButton?: ElementRef<HTMLButtonElement>;
-  @ViewChild('editTextarea') editTextarea?: ElementRef<HTMLTextAreaElement>;
   private readonly chatList = viewChild.required(ChatList);
   private readonly chatHeading = viewChild<ElementRef<HTMLElement>>('chatHeading');
   private readonly openScreens = computed(() => [
@@ -320,15 +318,7 @@ export class Main implements OnInit, OnDestroy {
       return;
     }
     this.closeMessageMenu();
-    this.editDraft = message.content ?? '';
     this.editedMessage.set(message);
-    setTimeout(() => {
-      const textarea = this.editTextarea?.nativeElement;
-      if (textarea) {
-        textarea.focus({preventScroll: true});
-        textarea.select();
-      }
-    }, 0);
   }
 
   protected isCurrentEditPending(): boolean {
@@ -346,25 +336,8 @@ export class Main implements OnInit, OnDestroy {
     this.editedMessage.set(null);
   }
 
-  protected onEditKeyDown(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
-      this.cancelEdit();
-    } else if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      this.saveEdit();
-    }
-  }
-
-  protected saveEdit(): void {
-    const message = this.editedMessage();
-    if (!message || this.isCurrentEditPending() || !this.editDraft.trim()) {
-      return;
-    }
-    if (this.editDraft === message.content) {
-      this.closeEditor();
-    } else {
-      this.store.editMessage(message.id!, this.editDraft);
-    }
+  protected saveEdit(content: string): void {
+    this.store.editMessage(this.editedMessage()!.id!, content);
   }
 
   protected openDeleteConfirm(message: MessageResponse): void {

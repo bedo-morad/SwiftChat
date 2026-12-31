@@ -76,18 +76,8 @@
             <article class="message-row" [class.self-message]="isSelfMessage(message)" [attr.id]="message.id != null ? 'message-' + message.id : null" [attr.data-message-id]="message.id">
               <div class="message-bubble" [class.has-open-menu]="isMenuFor(message)" [class.has-media]="message.type !== 'TEXT' && message.type !== 'AUDIO' && !!message.media" [class.pinned-highlight]="highlightedMessageId() === message.id">
                 @if (isEditing(message)) {
-                  <div class="message-editor" (click)="$event.stopPropagation()">
-                    <span class="message-editor-label">EDITING</span>
-                    <textarea #editTextarea class="message-editor-input" aria-label="Edit message"
-                              placeholder="Edit message…" [(ngModel)]="editDraft"
-                              (keydown)="onEditKeyDown($event)"></textarea>
-                    <div class="message-editor-footer">
-                      <button class="message-editor-cancel" type="button" (click)="cancelEdit()"
-                              [disabled]="isCurrentEditPending()">Cancel</button>
-                      <button class="message-editor-save" type="button" (click)="saveEdit()"
-                              [disabled]="!editDraft.trim() || isCurrentEditPending()">Save</button>
-                    </div>
-                  </div>
+                  <app-message-editor [text]="message.content ?? ''" [saving]="isCurrentEditPending()"
+                                      (saved)="saveEdit($event)" (cancelled)="cancelEdit()"/>
                 } @else if (message.type === 'TEXT') {
                   <span class="message-content">{{ message.content }}</span>
                 } @else if (message.type === 'AUDIO') {

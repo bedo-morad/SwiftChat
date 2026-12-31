@@ -105,9 +105,7 @@
     }
   }
 
-  .message-menu-item,
-  .message-editor-cancel,
-  .message-editor-save { min-height: 44px; }
+  .message-menu-item { min-height: 44px; }
 }
 
 @media (max-width: 620px) and (prefers-reduced-motion: no-preference) {
