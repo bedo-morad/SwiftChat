@@ -676,10 +676,6 @@ export class Main implements OnInit, OnDestroy {
     }
   }
 
-  protected onClick() {
-    this.store.markSeen();
-  }
-
   protected async sendMessage(): Promise<void> {
     const content = this.messageContent;
     if (this.recordingState() !== 'idle' || !content) {

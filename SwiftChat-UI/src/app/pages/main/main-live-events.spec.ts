@@ -64,11 +64,33 @@ describe('Main page: live events', () => {
       expect(stream.scrollTop).toBe(scrollTop);
     });
 
-    it('has told the server that a new message was seen once the message box is clicked', async () => {
-      const before = page.seenRequests.length;
-      await page.receiveText('news', 55);
-      await page.click(page.messageBox);
-      expect(page.seenRequests.slice(before)).toContain('chat-1');
+    describe('tells the server that a new message was seen', () => {
+      beforeEach(() => page.messageApi.setMessagesToSeen.mockClear());
+
+      it('at once, without a click', async () => {
+        await page.receiveText('news', 55);
+        expect(page.seenRequests).toEqual(['chat-1']);
+        await page.click(page.messageBox);
+        expect(page.seenRequests).toEqual(['chat-1']);
+      });
+
+      it('only when the user is back in a hidden tab, once for all messages', async () => {
+        await page.showTab(false);
+        await page.receiveText('news', 55);
+        await page.receiveText('more', 56);
+        expect(page.seenRequests).toEqual([]);
+        await page.showTab(true);
+        expect(page.seenRequests).toEqual(['chat-1']);
+      });
+
+      it('but nothing when the user comes back and nothing new arrived in that chat', async () => {
+        await page.showTab(false);
+        await page.receive({ type: 'SEEN', chatId: 'chat-1' });
+        await page.receiveText('other', 57, 'chat-2');
+        await page.showTab(true);
+        expect(page.seenRequests).toEqual([]);
+        expect(page.unread('Alan Turing')).toBe('2');
+      });
     });
 
     it('shows that the other person has seen the messages', async () => {

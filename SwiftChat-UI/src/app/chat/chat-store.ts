@@ -12,6 +12,7 @@ import {ChatSocket} from './chat-socket';
 import {Chats} from './chats';
 import {Conversation} from './conversation';
 import {MessageSender} from './message-sender';
+import {SeenMarker} from './seen-marker';
 
 /**
  * The chats, the open chat and its messages. Everything that changes them goes through
@@ -29,6 +30,7 @@ export class ChatStore implements OnDestroy {
 
   private readonly chatList = new Chats();
   private readonly conversation = new Conversation();
+  private readonly seenMarker = new SeenMarker(this.chatList.openChatId);
 
   readonly chats = this.chatList.list;
   readonly openChat = this.chatList.openChat;
@@ -71,17 +73,13 @@ export class ChatStore implements OnDestroy {
     }
     this.chatList.open(chat);
     this.loadMessages(chatId, () => this.toast.error('Could not load messages. Try again.'));
-    this.markSeen();
+    this.seenMarker.mark();
   }
 
   close(): void {
     this.editingId.set(null);
     this.conversation.clear();
     this.chatList.close();
-  }
-
-  markSeen(): void {
-    this.messageService.setMessagesToSeen({chatId: this.openChatId()!}).subscribe();
   }
 
   toggleFavorite(): void {
@@ -228,12 +226,17 @@ export class ChatStore implements OnDestroy {
   }
 
   /** @param onError see `loadChats`. Not called once the chat is no longer open. */
-  private loadMessages(chatId: string, onError = () => {}): void {
+  private loadMessages(chatId: string, onError = () => {}, onLoaded = (_: MessageResponse[]) => {}): void {
     const before = this.messages();
     // A slow answer must not replace the messages of a chat opened since.
     const isOpen = () => this.openChatId() === chatId;
     this.messageService.getMessagesByChatId({chatId}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: loaded => isOpen() && this.conversation.merge(before, loaded),
+      next: loaded => {
+        if (isOpen()) {
+          this.conversation.merge(before, loaded);
+          onLoaded(loaded);
+        }
+      },
       error: () => isOpen() && onError()
     });
   }
@@ -251,7 +254,7 @@ export class ChatStore implements OnDestroy {
     this.loadChats(onError);
     const chatId = this.openChatId();
     if (chatId) {
-      this.loadMessages(chatId, onError);
+      this.loadMessages(chatId, onError, loaded => this.seenMarker.markIfUnseen(loaded));
     }
   }
 
@@ -288,6 +291,7 @@ export class ChatStore implements OnDestroy {
         media: event.media,
         createdAt: new Date().toString()
       });
+      this.seenMarker.mark();
     }
   }
 

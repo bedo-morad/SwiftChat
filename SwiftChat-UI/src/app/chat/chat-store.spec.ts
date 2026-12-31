@@ -265,6 +265,47 @@ describe('ChatStore', () => {
     });
   });
 
+  describe('marking messages as seen', () => {
+    const show = (visible: boolean) => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visible ? 'visible' : 'hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const marked = () => messageApi.setMessagesToSeen.mock.calls.map(([{ chatId }]) => chatId);
+
+    it('waits for a hidden tab, also when a chat is opened or reloaded in it', () => {
+      show(false);
+      store.open(ADA);
+      reconnected.next();
+      expect(marked()).toEqual([]);
+      show(true);
+      expect(marked()).toEqual(['chat-1']);
+    });
+
+    it('is tried again when the user comes back after it failed', () => {
+      messageApi.setMessagesToSeen.mockReturnValueOnce(throwError(() => new Error('fail')));
+      store.open(ADA);
+      show(true);
+      expect(marked()).toEqual(['chat-1', 'chat-1']);
+      show(true);
+      expect(marked()).toHaveLength(2);
+    });
+
+    it('is not tried again for a chat that was left, nor after the store is destroyed', () => {
+      const answer = hold<void>(messageApi.setMessagesToSeen);
+      store.open(ADA);
+      store.open(ALAN);
+      answer.error(new Error('fail'));
+      show(true);
+      expect(marked()).toEqual(['chat-1', 'chat-2']);
+
+      show(false);
+      receiveText(22, 'chat-2');
+      destroy();
+      show(true);
+      expect(marked()).toHaveLength(2);
+    });
+  });
+
   it('does not put an edited text in the preview when a newer message arrived while saving', () => {
     store.open(ADA);
     const answer = hold<MessageResponse>(messageApi.editMessage);

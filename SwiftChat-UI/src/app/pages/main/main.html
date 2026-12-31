@@ -233,7 +233,7 @@
             <input class="message-input" type="text" aria-label="Message"
                    placeholder="Write a message" [(ngModel)]="messageContent"
                    (ngModelChange)="onMessageInput($event)"
-                   (keydown)="keyDown($event)" (click)="onClick()">
+                   (keydown)="keyDown($event)">
             @if (messageContent) {
               <button class="send-button" type="button" aria-label="Send message" title="Send"
                       (click)="sendMessage()">
