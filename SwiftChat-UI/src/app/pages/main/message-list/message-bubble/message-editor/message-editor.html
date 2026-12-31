@@ -1,5 +1,4 @@
-<!-- A click in here does not close an open menu, as one beside it does. -->
-<div class="message-editor" (click)="$event.stopPropagation()">
+<div class="message-editor">
   <span class="message-editor-label">EDITING</span>
   <textarea #textBox class="message-editor-input" aria-label="Edit message" placeholder="Edit message…"
             [value]="draft()" (input)="draft.set(textBox.value)" (keydown)="handleKeydown($event)"></textarea>
