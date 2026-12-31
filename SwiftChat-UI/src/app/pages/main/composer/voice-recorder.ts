@@ -16,6 +16,7 @@ const UNSUPPORTED_MESSAGE = 'Voice messages are not supported in this browser';
 export type RecordingState = 'idle' | 'recording' | 'paused' | 'limit';
 
 interface Recording {
+  readonly microphone: MediaStream;
   readonly recorder: MediaRecorder;
   /** All of it, once the recorder has stopped. The microphone is off by then. */
   readonly audio: Promise<Blob>;
@@ -110,6 +111,8 @@ export class VoiceRecorder implements OnDestroy {
     this.attempt++;
     if (this.recording) {
       stop(this.recording);
+      // The recorder does so as well, but a moment later.
+      turnOff(this.recording.microphone);
     }
     this.reset();
   }
@@ -155,7 +158,7 @@ function record(microphone: MediaStream, mimeType: string): Recording {
     };
   });
   recorder.start(TICK_MS);
-  return {recorder, audio};
+  return {microphone, recorder, audio};
 }
 
 function stop({recorder}: Recording): void {

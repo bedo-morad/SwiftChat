@@ -1,6 +1,6 @@
 import {computed, DestroyRef, effect, inject, Injectable, Injector, signal, Signal, untracked} from '@angular/core';
 
-/** Same width as the phone styles in `main-phone.scss` and `chat-list.scss`. */
+/** Same width as the phone styles, which are in `main-phone.scss` and in the styles of components. */
 export const PHONE_QUERY = '(max-width: 620px)';
 const STATE_KEY = 'swiftChatScreens';
 const LIST_ENTRY_KEY = 'swiftChatListEntry';

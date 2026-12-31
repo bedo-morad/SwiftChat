@@ -4,9 +4,7 @@ import {ChatResponse} from '../../services/models/chat-response';
 import {KeycloakService} from '../../utils/keycloak/keycloak-service';
 import {MessageResponse} from '../../services/models/message-response';
 import {DatePipe} from '@angular/common';
-import {PickerComponent} from '@ctrl/ngx-emoji-mart';
 import {FormsModule} from '@angular/forms';
-import {EmojiData} from '@ctrl/ngx-emoji-mart/ngx-emoji';
 import {ChatSocket} from '../../chat/chat-socket';
 import {ChatStore} from '../../chat/chat-store/chat-store';
 import {TypingTracker} from '../../chat/typing-tracker';
@@ -15,8 +13,8 @@ import {VoiceBubble} from './voice-bubble/voice-bubble';
 import {ImageViewer, ViewerImage} from './image-viewer/image-viewer';
 import {StickToBottom} from './stick-to-bottom';
 import {imageDataUrl, imageTimeLabel} from '../../utils/image-attachment';
-import {VoiceRecorder} from './composer/voice-recorder';
-import {VoiceRecorderBar} from './composer/voice-recorder-bar/voice-recorder-bar';
+import {Composer} from './composer/composer';
+import {Drafts} from './composer/drafts';
 
 // Names of the phone screens that can cover the chat list, see openScreens.
 const CONTACTS_SCREEN = 'contacts';
@@ -27,28 +25,25 @@ const DIALOG_SCREEN = 'dialog';
   selector: 'app-main',
   imports: [
     ChatList,
+    Composer,
     DatePipe,
-    PickerComponent,
     FormsModule,
     VoiceBubble,
-    VoiceRecorderBar,
     ImageViewer,
     StickToBottom
   ],
   templateUrl: './main.html',
   styleUrls: ['./main.scss', './message-actions.scss', './main-phone.scss'],
-  providers: [PhoneNavigation, ChatSocket, ChatStore, TypingTracker, VoiceRecorder],
+  providers: [PhoneNavigation, ChatSocket, ChatStore, TypingTracker, Drafts],
 })
 export class Main implements OnInit, OnDestroy {
 
   protected readonly store = inject(ChatStore);
   protected readonly typing = inject(TypingTracker);
   protected readonly phone = inject(PhoneNavigation);
-  protected readonly recorder = inject(VoiceRecorder);
   private readonly injector = inject(Injector);
   private readonly keycloakService = inject(KeycloakService);
 
-  showEmojis = signal(false);
   menuAbove = signal(false);
   // These point at a message, and close once it leaves the conversation.
   private readonly openMenuMessageId = this.whileListed();
@@ -83,8 +78,6 @@ export class Main implements OnInit, OnDestroy {
   // the message menu (or any other unrelated change) must not move the stream.
   private lastAutoScrollKey = '';
   private highlightTimer: ReturnType<typeof setTimeout> | null = null;
-  private recordedFor: ChatResponse | undefined;
-  messageContent = ''
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
   @ViewChild(StickToBottom) private stickToBottom?: StickToBottom;
   @ViewChild('deleteCancelButton') deleteCancelButton?: ElementRef<HTMLButtonElement>;
@@ -151,7 +144,6 @@ export class Main implements OnInit, OnDestroy {
 
   protected chatSelected(chatResponse: ChatResponse) {
     this.closeEditor();
-    this.recorder.cancel();
     if (chatResponse.id !== this.store.openChatId()) {
       this.suppressScrollUntil = 0;
     }
@@ -171,11 +163,9 @@ export class Main implements OnInit, OnDestroy {
   protected closeChat(): void {
     const chatId = this.store.openChatId();
     this.closeEditor();
-    this.recorder.cancel();
     this.closeMessageMenu();
     this.cancelDelete();
     this.openImageId.set(null);
-    this.showEmojis.set(false);
     this.highlightedMessageId.set(null);
     this.store.close();
     afterNextRender(() => this.chatList().focusChat(chatId), {injector: this.injector});
@@ -415,84 +405,12 @@ export class Main implements OnInit, OnDestroy {
 
   protected readonly imageDataUrl = imageDataUrl;
 
-  protected uploadMedia(target: EventTarget | null) {
-    const file = this.extractFileFromTarget(target);
-    if (file) {
-      // Without this, picking the same file again would not fire a change event.
-      (target as HTMLInputElement).value = '';
-      this.store.sendImage(file);
-    }
-  }
-
-  protected async startRecording(): Promise<void> {
-    this.recordedFor = this.store.openChat();
-    if (await this.recorder.start()) {
-      this.showEmojis.set(false);
-    }
-  }
-
-  protected async sendRecording(): Promise<void> {
-    const chat = this.recordedFor;
-    const audio = await this.recorder.finish();
-    if (chat && audio) {
-      this.store.sendVoice(chat, audio);
-    }
-  }
-
-  protected onSelectEmoji(selectedEmoji: any) {
-    const emoji: EmojiData = selectedEmoji.emoji;
-    this.messageContent += emoji.native
-    this.onMessageInput(this.messageContent);
-  }
-
-  protected onMessageInput(value: string) {
-    const chatId = this.store.openChatId();
-    if (chatId && value.trim()) {
-      this.typing.userTyped(chatId);
-    }
-  }
-
-  protected keyDown(keyboardEvent: KeyboardEvent) {
-    if (this.recorder.state() !== 'idle') {
-      return;
-    }
-    if (keyboardEvent.key === 'Enter') {
-      this.sendMessage()
-    }
-  }
-
-  protected async sendMessage(): Promise<void> {
-    const content = this.messageContent;
-    if (this.recorder.state() !== 'idle' || !content) {
-      return;
-    }
-    const chatId = this.store.openChatId();
-    if (!await this.store.sendText(content)) {
-      return;
-    }
-    if (this.store.openChatId() === chatId) {
-      this.messageContent = '';
-      this.showEmojis.set(false);
-    } else if (this.messageContent === content) {
-      // The user went back to the list, or to another chat, before the answer.
-      this.messageContent = '';
-    }
-  }
-
   /** Holds the id of a message for as long as that message is in the conversation. */
   private whileListed(): WritableSignal<number | null> {
     return linkedSignal<MessageResponse[], number | null>({
       source: this.store.messages,
       computation: (messages, previous) => messages.find(message => message.id === previous?.value)?.id ?? null
     });
-  }
-
-  private extractFileFromTarget(target: EventTarget | null): File | null {
-    const htmlInputTarget = target as HTMLInputElement;
-    if (target === null || htmlInputTarget.files === null) {
-      return null;
-    }
-    return htmlInputTarget.files[0];
   }
 
   private scrollBottom() {
