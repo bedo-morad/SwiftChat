@@ -9,6 +9,12 @@ import {Drafts} from './drafts';
 import {VoiceRecorder} from './voice-recorder';
 import {VoiceRecorderBar} from './voice-recorder-bar/voice-recorder-bar';
 
+/**
+ * How long the microphone button does nothing after sending. It takes the place of Send, so the
+ * second click of a double click would start a recording. iPhones don't count clicks in `detail`.
+ */
+const DOUBLE_CLICK_MS = 500;
+
 /** The bar below the conversation, for sending texts, images and voice messages to the open chat. */
 @Component({
   selector: 'app-composer',
@@ -33,6 +39,7 @@ export class Composer {
   protected readonly showEmojis = signal(false);
   /** The chat that was open when the recording started. */
   private recordedFor: ChatResponse | undefined;
+  private lastSentAt = 0;
 
   constructor() {
     // A recording that was not sent does not follow the user into another chat.
@@ -79,6 +86,7 @@ export class Composer {
     if (!this.canSend()) {
       return;
     }
+    this.lastSentAt = Date.now();
     this.drafts.set(chatId, '');
     this.showDraft();
     this.showEmojis.set(false);
@@ -97,9 +105,9 @@ export class Composer {
     }
   }
 
-  protected async startRecording(click: MouseEvent): Promise<void> {
-    if (click.detail > 1) {
-      return; // The second click of a double click on Send, which was in this place before.
+  protected async startRecording(): Promise<void> {
+    if (Date.now() - this.lastSentAt < DOUBLE_CLICK_MS) {
+      return;
     }
     this.recordedFor = this.store.openChat();
     if (await this.recorder.start()) {
@@ -108,6 +116,7 @@ export class Composer {
   }
 
   protected async sendRecording(): Promise<void> {
+    this.lastSentAt = Date.now();
     const chat = this.recordedFor;
     const audio = await this.recorder.finish();
     if (chat && audio) {

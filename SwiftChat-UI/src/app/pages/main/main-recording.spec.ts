@@ -121,6 +121,7 @@ describe('Main page: voice recording', () => {
   it('records again after sending', async () => {
     await record();
     await page.click('Send voice message');
+    await page.settle(500);
     await record();
     await page.click('Send voice message');
     expect((await uploads()).map(({ audio }) => audio)).toEqual(['1end', '2end']);
@@ -134,6 +135,14 @@ describe('Main page: voice recording', () => {
     send.click();
     await page.settle();
     expect(await uploads()).toHaveLength(1);
+  });
+
+  it('does not start again with a double click on Send', async () => {
+    await record();
+    await page.click('Send voice message');
+    await record();
+    expect(isRecording()).toBe(false);
+    expect(page.microphone.getUserMedia).toHaveBeenCalledOnce();
   });
 
   it('sends nothing after Cancel and turns the microphone off', async () => {

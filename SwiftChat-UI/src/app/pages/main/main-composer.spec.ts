@@ -219,17 +219,14 @@ describe('Main page: composer', () => {
       expect(sentTexts()).toEqual(['hello', 'one']);
     });
 
-    it('a double click on Send does not start a recording with the microphone button that takes its place', async () => {
-      await page.type('hello');
-      const click = (detail: number) => page.get('.composer > button:last-child')
-        .dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
-      click(1);
-      await page.settle();
-      expect(page.findButton('Record a voice message')).toBeDefined();
-      click(2);
-      await page.settle();
-      expect(page.find('.recording-bar')).toBeNull();
+    it('a double click on Send does not hit the microphone button that takes its place', async () => {
+      await page.send('hello');
+      await page.click('Record a voice message');
       expect(page.microphone.getUserMedia).not.toHaveBeenCalled();
+
+      await page.settle(500);
+      await page.click('Record a voice message');
+      expect(page.find('.recording-bar')).not.toBeNull();
     });
   });
 
