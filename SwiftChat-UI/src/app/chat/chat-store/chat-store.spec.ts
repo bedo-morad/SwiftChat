@@ -614,6 +614,24 @@ describe('ChatStore', () => {
       expect(new Set(keys()).size).toBe(5);
     });
 
+    it('is listed in the order of the server when a message arrived before its answer', async () => {
+      receiveText(78);
+      expect(ids()).toEqual([1, 2, 3, 78, undefined]);
+      await answerWith(answer, 77);
+      expect(ids()).toEqual([1, 2, 3, 77, 78]);
+    });
+
+    it.each([
+      ['while it is being deleted', () => { hold(messageApi.deleteMessage); }],
+      ['after it was deleted', () => {}],
+    ])('is not listed again by an answer that comes %s', async (_, prepare) => {
+      loadsAgain(mine(1), theirs(2), mine(3), mine(77, 'hello'));
+      prepare();
+      store.deleteMessage(77);
+      await answerWith(answer, 77);
+      expect(ids()).toEqual([1, 2, 3]);
+    });
+
     it('is not shown as seen, and keeps its key when it was seen before the answer', async () => {
       const key = keys().at(-1);
       receive({ type: 'SEEN', chatId: 'chat-1' });

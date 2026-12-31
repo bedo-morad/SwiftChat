@@ -38,12 +38,19 @@ export function mergeMessages(
     return unchanged ? shown : {...newer, state, key: shown.key};
   });
   const addedSince = current.filter(message => !loadedIds.has(message.id) && !beforeIds.has(message.id));
-  return [...merged, ...addedSince];
+  return addedSince.reduce(insertById, merged);
+}
+
+/** Ids only go up, so this is the order in which the server has the messages. */
+export function insertById(messages: ShownMessage[], message: ShownMessage): ShownMessage[] {
+  const next = messages.findIndex(other => other.id! > message.id!);
+  return next < 0 ? [...messages, message] : [...messages.slice(0, next), message, ...messages.slice(next)];
 }
 
 /**
- * Finds a text whose answer has not come yet among the loaded messages. Only the newest message of
- * the user can be it. If that is an older one with the same words, the answer adds the text after all.
+ * Finds a text whose answer has not come yet among the loaded messages. Only the user's newest message
+ * can be it, and only with a higher id than what was there before. If it is the same text from another
+ * device, the answer adds this one after all.
  */
 function findArrived(text: ShownMessage, newestId: number, loaded: MessageResponse[]): MessageResponse | undefined {
   const newest = loaded.filter(message => message.senderId === text.senderId).at(-1);

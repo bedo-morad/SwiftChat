@@ -1,6 +1,6 @@
 import {signal} from '@angular/core';
 import {MessageResponse} from '../../services/models/message-response';
-import {mergeMessages} from './merge-messages';
+import {insertById, mergeMessages} from './merge-messages';
 import {ShownMessage} from './shown-message';
 
 /**
@@ -40,15 +40,17 @@ export class Conversation {
   }
 
   /**
-   * The message may already be listed, when a reload finished before its event or answer.
+   * Adds a new message, unless a reload has listed it before its event or answer came. The user
+   * may even have deleted it since.
    *
    * @param audio the recording of a voice message sent from here, so that it plays without loading
    */
   append(message: ShownMessage, audio?: Blob): void {
-    if (message.id == null || !this.has(message.id)) {
+    const id = message.id!;
+    if (!this.has(id) && !this.deletedIds.has(id) && !this.hiddenIds.has(id)) {
       // `merge` gave the key away if it took the same text from another device for this one.
-      const isKeyTaken = this.list().some(({key}) => key === message.key);
-      this.list.update(messages => [...messages, isKeyTaken ? {...message, key: undefined} : message]);
+      const isKeyTaken = message.key !== undefined && this.list().some(({key}) => key === message.key);
+      this.list.update(messages => insertById(messages, isKeyTaken ? {...message, key: undefined} : message));
     }
     if (audio && message.id != null) {
       const url = URL.createObjectURL(audio);
@@ -88,13 +90,9 @@ export class Conversation {
 
   /** Puts a message back in its place. */
   restore(message: ShownMessage): void {
-    if (this.has(message.id!)) {
-      return;
+    if (!this.has(message.id!)) {
+      this.list.update(messages => insertById(messages, message));
     }
-    const messages = [...this.list()];
-    const next = messages.findIndex(other => other.id! > message.id!);
-    messages.splice(next < 0 ? messages.length : next, 0, message);
-    this.list.set(messages);
   }
 
   localAudioUrl(message: MessageResponse): string | null {

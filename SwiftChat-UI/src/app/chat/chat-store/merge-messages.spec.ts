@@ -66,6 +66,11 @@ describe('mergeMessages', () => {
     expect(mergeMessages([shown], [shown], [message(1, { editedAt: '2026-01-01T10:00:00.123457' })], none)[0]).toBe(shown);
   });
 
+  it('puts messages added meanwhile where the server has them', () => {
+    const merged = mergeMessages([], [message(2), message(4)], [message(1), message(3)], none);
+    expect(merged.map(({ id }) => id)).toEqual([1, 2, 3, 4]);
+  });
+
   describe('with a text on its way to the server', () => {
     const sending: ShownMessage = { key: 'text-1', senderId: 'me', type: 'TEXT', content: 'hello' };
     const own = (id: number, content: string) => message(id, { senderId: 'me', content });
