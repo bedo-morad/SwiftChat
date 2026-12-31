@@ -132,6 +132,16 @@ describe('Main page: chats', () => {
       expect(page.messages).toEqual(['mine', 'theirs']);
     });
 
+    it('shows whether someone is online as the contact list knows it', async () => {
+      await open();
+      await page.openChat('Ada Lovelace');
+      expect(page.text('.participant-status')).toBe('Offline');
+      page.chatApi.createChat.mockReturnValueOnce(of({ response: 'chat-1' }));
+      await page.click('Start a new conversation');
+      await page.openChat('Katherine Johnson');
+      expect(page.text('.participant-status')).toBe('Online');
+    });
+
     it('starts at the newest message', async () => {
       await open();
       await page.openChat('Ada Lovelace');

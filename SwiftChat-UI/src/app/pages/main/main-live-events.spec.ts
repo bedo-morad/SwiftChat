@@ -176,6 +176,22 @@ describe('Main page: live events', () => {
       expect(page.listTime('Ada Lovelace')).toBe('10:00');
     });
 
+    it('keeps the editor and its draft when messages are seen, pinned or received', async () => {
+      await page.choose('Edit', 'mine');
+      await page.type('draft', page.editor);
+      for (const event of [
+        { type: 'SEEN', chatId: 'chat-1' },
+        { type: 'PIN', chatId: 'chat-1', messageId: 11, pinnedMessageId: 11 },
+        { type: 'MESSAGE', messageType: 'TEXT', chatId: 'chat-1', messageId: 55, content: 'news' },
+      ] as const) {
+        await page.receive(event);
+        expect(page.messages[0]).toBe('[editor]');
+        expect(page.editor.value).toBe('draft');
+      }
+      await page.click('Save');
+      expect(page.messages).toEqual(['draft', 'theirs', 'news']);
+    });
+
     it('closes the editor when the message is edited elsewhere', async () => {
       await page.choose('Edit', 'mine');
       await page.receive({
