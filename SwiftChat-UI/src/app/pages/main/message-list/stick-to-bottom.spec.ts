@@ -131,6 +131,16 @@ describe('StickToBottom', () => {
     expect(stream.scrollTop).toBe(1100);
   });
 
+  it('stays where it is after stopFollowing(), until the end is shown again', () => {
+    stick.stopFollowing();
+    imageLoads();
+    expect(stream.scrollTop).toBe(500);
+
+    stick.scrollToBottom();
+    imageLoads();
+    expect(distanceFromBottom()).toBe(0);
+  });
+
   describe('scrollToElement()', () => {
     /** An element 100px high, at `top` within the content. */
     function elementAt(top: number): HTMLElement {

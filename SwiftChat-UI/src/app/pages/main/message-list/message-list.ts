@@ -207,7 +207,10 @@ export class MessageList implements OnDestroy {
   }
 
   private showNewest(): void {
-    if (Date.now() >= this.stayUntil()) {
+    if (this.editedMessage()) {
+      // It would leave the view. The next message after it is closed scrolls again.
+      this.stickToBottom().stopFollowing();
+    } else if (Date.now() >= this.stayUntil()) {
       this.stickToBottom().scrollToBottom();
     }
   }

@@ -192,6 +192,20 @@ describe('Main page: live events', () => {
       expect(page.messages).toEqual(['draft', 'theirs', 'news']);
     });
 
+    it('does not scroll an open editor out of view, and follows new messages again once it is closed', async () => {
+      const stream = page.get('.message-stream');
+      await page.choose('Edit', 'mine');
+      scrollUp(stream);
+      const { scrollTop } = stream;
+      await page.receiveText('news', 55);
+      expect(stream.scrollTop).toBe(scrollTop);
+
+      await page.click('Cancel');
+      expect(stream.scrollTop).toBe(scrollTop);
+      await page.receiveText('more', 56);
+      expect(stream.scrollTop).toBe(END);
+    });
+
     it('closes the editor when the message is edited elsewhere', async () => {
       await page.choose('Edit', 'mine');
       await page.receive({

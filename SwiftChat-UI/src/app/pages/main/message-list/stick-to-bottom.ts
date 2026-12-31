@@ -43,6 +43,11 @@ export class StickToBottom {
     this.lastEnd = this.end();
   }
 
+  /** Leaves the view alone until `scrollToBottom` is called or the user scrolls to the end. */
+  stopFollowing(): void {
+    this.sticking = false;
+  }
+
   /** Scrolls smoothly to an element. Stops following the end if that moves the view. */
   scrollToElement(element: HTMLElement): void {
     const view = this.container.getBoundingClientRect();
