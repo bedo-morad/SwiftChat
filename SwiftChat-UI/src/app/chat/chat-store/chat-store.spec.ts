@@ -414,6 +414,75 @@ describe('ChatStore', () => {
     expect(ids()).toEqual([1, 2, 3, 77]);
   });
 
+  describe('when a message is seen before the answer to sending it', () => {
+    const GIF = new File(['GIF89a'], 'photo.gif', { type: 'image/gif' });
+    const seen = (chatId = 'chat-1') => receive({ type: 'SEEN', chatId });
+    const lastState = () => store.messages().at(-1)?.state;
+    /** What the server has from now on. */
+    const serverHas = (...messages: MessageResponse[]) =>
+      messageApi.getMessagesByChatId.mockImplementation(() => of(structuredClone(messages)));
+
+    beforeEach(() => store.open(ADA));
+
+    it.each([
+      ['text', () => { void store.sendText('hello'); }, 'saveMessage'],
+      ['image', () => store.sendImage(GIF), 'uploadMessage'],
+      ['voice message', () => store.sendVoice(store.openChat()!, new Blob(['audio'])), 'uploadMessage'],
+    ] as const)('shows the %s as seen', async (type, send, request) => {
+      const answer = hold<MessageResponse>(messageApi[request]);
+      send();
+      await vi.waitFor(() => expect(messageApi[request]).toHaveBeenCalled());
+      seen();
+      serverHas(mine(78, 'sent', { state: 'SEEN' }));
+      answer.next({ id: 78 });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(lastState()).toBe('SEEN');
+      expect(ids()).toEqual([78]);
+      expect(store.localAudioUrl(store.messages()[0])).toBe(type === 'voice message' ? 'blob:1' : null);
+    });
+
+    it('leaves it as sent when only an earlier message was seen', async () => {
+      const answer = hold<MessageResponse>(messageApi.saveMessage);
+      const sent = store.sendText('hello');
+      seen();
+      serverHas(mine(3, 'text 3', { state: 'SEEN' }), mine(77, 'hello'));
+      answer.next({ id: 77 });
+      await sent;
+      expect(store.messages().map(({ state }) => state)).toEqual(['SEEN', 'SENT']);
+    });
+
+    it('loads nothing when no one saw it, when another chat was seen or when it was seen before sending', async () => {
+      seen();
+      const answer = hold<MessageResponse>(messageApi.saveMessage);
+      const sent = store.sendText('hello');
+      seen('chat-2');
+      messageApi.getMessagesByChatId.mockClear();
+      answer.next({ id: 77 });
+      await sent;
+      await store.sendText('hello again');
+      expect(messageApi.getMessagesByChatId).not.toHaveBeenCalled();
+    });
+
+    it('loads nothing when the chat was left, but does when it was left and opened again', async () => {
+      const first = hold<MessageResponse>(messageApi.saveMessage);
+      const second = hold<MessageResponse>(messageApi.saveMessage);
+      const sent = [store.sendText('one'), store.sendText('two')];
+      store.open(ALAN);
+      seen();
+      messageApi.getMessagesByChatId.mockClear();
+      first.next({ id: 77 });
+      await sent[0];
+      expect(messageApi.getMessagesByChatId).not.toHaveBeenCalled();
+
+      store.open(ADA);
+      serverHas(mine(77, 'one', { state: 'SEEN' }), mine(78, 'two', { state: 'SEEN' }));
+      second.next({ id: 78 });
+      await sent[1];
+      expect(lastState()).toBe('SEEN');
+    });
+  });
+
   it('plays a sent voice message from its recording, also when a reload listed it before the answer', () => {
     store.open(ADA);
     const answer = hold<MessageResponse>(messageApi.uploadMessage);

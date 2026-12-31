@@ -1,13 +1,13 @@
 import {HttpErrorResponse} from '@angular/common/http';
 import {computed, DestroyRef, inject, Injectable, OnDestroy, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {firstValueFrom} from 'rxjs';
+import {finalize, firstValueFrom, Observable, take, tap} from 'rxjs';
 import {ChatResponse} from '../../services/models/chat-response';
 import {MessageResponse} from '../../services/models/message-response';
 import {ChatService} from '../../services/services/chat.service';
 import {MessageService} from '../../services/services/message.service';
 import {ToastService} from '../../utils/toast/toast-service';
-import {ChatEvent, DeletedEvent, EditEvent, NewMessageEvent} from '../chat-event';
+import {ChatEvent, DeletedEvent, EditEvent, NewMessageEvent, SeenEvent} from '../chat-event';
 import {ChatSocket} from '../chat-socket';
 import {Conversation} from './conversation';
 import {LoadedChats} from './loaded-chats';
@@ -51,6 +51,9 @@ export class ChatStore implements OnDestroy {
   private readonly savingEditId = signal<number | null>(null);
   /** The message whose new text is being saved. */
   readonly pendingEditId = this.savingEditId.asReadonly();
+
+  /** Messages on their way to the server, and whether someone saw their chat meanwhile. */
+  private readonly runningSends = new Set<{readonly chatId: string | undefined; chatSeen: boolean}>();
 
   /** Loads the chats and follows the live events. Call it once. */
   start(): void {
@@ -186,27 +189,25 @@ export class ChatStore implements OnDestroy {
     if (!chat) {
       return false;
     }
-    let message: MessageResponse;
     try {
-      message = await firstValueFrom(this.messageSender.text(chat, content));
+      await firstValueFrom(this.showWhenSent(chat, this.messageSender.text(chat, content)));
+      return true;
     } catch {
       return false;
     }
-    this.addSent(chat.id!, message);
-    return true;
   }
 
   /** Sends an image to the open chat. */
   sendImage(file: File): void {
     const chat = this.openChat();
     if (chat) {
-      this.messageSender.image(chat, file).subscribe(message => this.addSent(chat.id!, message));
+      this.showWhenSent(chat, this.messageSender.image(chat, file)).subscribe();
     }
   }
 
   /** @param chat the chat it was recorded for, which may no longer be open */
   sendVoice(chat: ChatResponse, audio: Blob): void {
-    this.messageSender.voice(chat, audio).subscribe(message => this.addSent(chat.id!, message, audio));
+    this.showWhenSent(chat, this.messageSender.voice(chat, audio), audio).subscribe();
   }
 
   /** Where a voice message sent from here can be played without loading it. */
@@ -269,10 +270,7 @@ export class ChatStore implements OnDestroy {
       case 'AUDIO':
         return this.applyNewMessage(event);
       case 'SEEN':
-        if (event.chatId === this.openChatId()) {
-          this.conversation.markSeen();
-        }
-        return;
+        return this.applySeenEvent(event);
       case 'EDIT':
         return this.applyEditEvent(event);
       case 'DELETED':
@@ -296,6 +294,15 @@ export class ChatStore implements OnDestroy {
         createdAt: new Date().toString()
       });
       this.seenMarker.mark();
+    }
+  }
+
+  private applySeenEvent({chatId}: SeenEvent): void {
+    for (const send of this.runningSends) {
+      send.chatSeen ||= send.chatId === chatId;
+    }
+    if (chatId === this.openChatId()) {
+      this.conversation.markSeen();
     }
   }
 
@@ -331,11 +338,23 @@ export class ChatStore implements OnDestroy {
     }
   }
 
-  /** A chat that was left meanwhile only gets the new preview. */
-  private addSent(chatId: string, message: MessageResponse, audio?: Blob): void {
-    this.loadedChats.update(chatId, {lastMessage: message.content, lastMessageTime: message.createdAt});
-    if (this.openChatId() === chatId) {
-      this.conversation.append(message, audio);
-    }
+  /** Shows the message once it is sent. A chat that was left meanwhile only gets the new preview. */
+  private showWhenSent({id: chatId}: ChatResponse, sending: Observable<MessageResponse>, audio?: Blob): Observable<MessageResponse> {
+    const send = {chatId, chatSeen: false};
+    this.runningSends.add(send);
+    return sending.pipe(
+      take(1),
+      tap(message => {
+        this.loadedChats.update(chatId, {lastMessage: message.content, lastMessageTime: message.createdAt});
+        if (chatId && chatId === this.openChatId()) {
+          this.conversation.append(message, audio);
+          if (send.chatSeen) {
+            // It may have been this message or only an earlier one. The server knows.
+            this.loadMessages(chatId);
+          }
+        }
+      }),
+      finalize(() => this.runningSends.delete(send)),
+    );
   }
 }
