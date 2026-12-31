@@ -163,71 +163,6 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
   scrollbar-color: var(--swift-border-strong) transparent;
 }
 
-.message-row {
-  display: flex;
-  margin: 7px 0;
-  justify-content: flex-start;
-
-  &.self-message {
-    justify-content: flex-end;
-
-    .message-bubble {
-      border-color: rgba(46, 232, 138, 0.24);
-      background: #123322;
-    }
-  }
-}
-
-.message-bubble {
-  position: relative;
-  // Shrink to content so (in particular) an image bubble hugs the image instead
-  // of stretching to the meta/trigger row's width. max-width still caps text.
-  width: fit-content;
-  max-width: min(68%, 680px);
-  padding: 10px 12px 7px;
-  border: 1px solid var(--swift-border);
-  border-radius: var(--swift-radius);
-  background: var(--swift-surface-raised);
-  color: var(--swift-text);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.12);
-}
-
-.message-content {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.message-bubble.has-media {
-  width: fit-content;
-  // Cap at rendered-image width (320px) + bubble padding/border (24px), NOT the
-  // text cap: as a flex item the bubble's base size comes from the img's
-  // intrinsic width, so the 68%/680px cap left it inflated (612px) around a
-  // 320px image. Verified in a real browser render.
-  max-width: min(344px, 68%);
-}
-
-.message-meta {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 4px;
-  color: var(--swift-text-muted);
-  font-size: 0.66rem;
-
-  .has-media > & {
-    margin-top: 8px;
-  }
-}
-
-.seen-state {
-  color: var(--swift-primary-bright);
-}
-
-.second-check {
-  margin-left: -8px;
-}
-
 .empty-conversation {
   min-width: 0;
   display: flex;
@@ -279,5 +214,4 @@ FORM: Night Signal with Encrypted Relay geometry; desktop-first three-zone opera
   }
 
   .utility-rail { padding-inline: 8px; }
-  .message-bubble { max-width: 82%; }
 }

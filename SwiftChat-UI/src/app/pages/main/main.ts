@@ -3,15 +3,13 @@ import {ChatList} from '../chat-list/chat-list';
 import {ChatResponse} from '../../services/models/chat-response';
 import {KeycloakService} from '../../utils/keycloak/keycloak-service';
 import {MessageResponse} from '../../services/models/message-response';
-import {DatePipe} from '@angular/common';
 import {ChatSocket} from '../../chat/chat-socket';
 import {ChatStore} from '../../chat/chat-store/chat-store';
 import {TypingTracker} from '../../chat/typing-tracker';
 import {PhoneNavigation} from './phone-navigation';
-import {MessageEditor} from './message-list/message-bubble/message-editor/message-editor';
-import {ImageSize, MessageImage} from './message-list/message-bubble/message-image/message-image';
-import {MessageMenu, messageMenuHeight} from './message-list/message-bubble/message-menu/message-menu';
-import {VoiceBubble} from './message-list/message-bubble/voice-bubble/voice-bubble';
+import {MessageBubble} from './message-list/message-bubble/message-bubble';
+import {ImageSize} from './message-list/message-bubble/message-image/message-image';
+import {messageMenuHeight} from './message-list/message-bubble/message-menu/message-menu';
 import {ImageViewer, ViewerImage} from './message-list/image-viewer/image-viewer';
 import {TypingBubble} from './message-list/typing-bubble/typing-bubble';
 import {StickToBottom} from './message-list/stick-to-bottom';
@@ -28,12 +26,8 @@ const DIALOG_SCREEN = 'dialog';
   imports: [
     ChatList,
     Composer,
-    DatePipe,
-    MessageEditor,
-    MessageImage,
-    MessageMenu,
+    MessageBubble,
     TypingBubble,
-    VoiceBubble,
     ImageViewer,
     StickToBottom
   ],
@@ -189,16 +183,12 @@ export class Main implements OnInit, OnDestroy {
     }
   }
 
-  isSelfMessage(message: MessageResponse): boolean {
+  isOwn(message: MessageResponse): boolean {
     return message.senderId === this.keycloakService.userId;
   }
 
-  protected isEditable(message: MessageResponse): boolean {
-    return this.isSelfMessage(message) && message.type === 'TEXT';
-  }
-
   protected senderName(message: MessageResponse): string {
-    return this.isSelfMessage(message) ? 'You' : (this.contactName() ?? 'Unknown');
+    return this.isOwn(message) ? 'You' : (this.contactName() ?? 'Unknown');
   }
 
   protected rememberImageSize(message: MessageResponse, size: ImageSize): void {
@@ -226,21 +216,20 @@ export class Main implements OnInit, OnDestroy {
     }, 0);
   }
 
-  isMenuFor(message: MessageResponse): boolean {
-    return message.id != null && this.openMenuMessageId() === message.id;
+  protected menuOf(message: MessageResponse): 'above' | 'below' | null {
+    if (message.id == null || this.openMenuMessageId() !== message.id) {
+      return null;
+    }
+    return this.menuAbove() ? 'above' : 'below';
   }
 
-  protected toggleMessageMenu(message: MessageResponse, event: MouseEvent): void {
-    event.stopPropagation();
-    if (message.id == null) {
-      return;
-    }
-    if (this.isMenuFor(message)) {
+  protected toggleMessageMenu(message: MessageResponse, bubble: DOMRect): void {
+    if (this.menuOf(message)) {
       this.closeMessageMenu();
       return;
     }
-    this.menuAbove.set(this.shouldOpenMenuAbove(event, message));
-    this.openMenuMessageId.set(message.id);
+    this.menuAbove.set(this.shouldOpenMenuAbove(message, bubble));
+    this.openMenuMessageId.set(message.id!);
   }
 
   protected closeMessageMenu(): void {
@@ -347,17 +336,11 @@ export class Main implements OnInit, OnDestroy {
     }
   }
 
-  private shouldOpenMenuAbove(event: MouseEvent, message: MessageResponse): boolean {
-    const bubble = (event.currentTarget as HTMLElement | null)?.closest('.message-bubble');
-    const viewport = this.scrollableDiv?.nativeElement;
-    if (!bubble || !viewport) {
-      return false;
-    }
-    const bubbleRect = bubble.getBoundingClientRect();
-    const viewportRect = viewport.getBoundingClientRect();
-    const menuHeight = messageMenuHeight(this.isSelfMessage(message), this.isEditable(message), this.phone.isPhone());
-    const spaceBelow = viewportRect.bottom - bubbleRect.bottom;
-    const spaceAbove = bubbleRect.top - viewportRect.top;
+  private shouldOpenMenuAbove(message: MessageResponse, bubble: DOMRect): boolean {
+    const stream = this.scrollableDiv.nativeElement.getBoundingClientRect();
+    const menuHeight = messageMenuHeight(this.isOwn(message), message.type, this.phone.isPhone());
+    const spaceBelow = stream.bottom - bubble.bottom;
+    const spaceAbove = bubble.top - stream.top;
     return spaceBelow < menuHeight + 6 && spaceAbove > spaceBelow;
   }
 

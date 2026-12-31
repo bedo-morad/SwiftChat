@@ -77,33 +77,6 @@
   .favorite-button { font-size: 1.05rem; }
   .pinned-banner { padding: 8px 16px 8px 13px; }
   .message-stream { padding: 12px; }
-
-  .message-bubble,
-  .message-bubble.has-media { max-width: 84%; }
-
-  .message-meta { font-size: 0.72rem; }
-
-  // Images get the width instead of the bubble's padding.
-  .message-bubble.has-media { padding: 5px 5px 6px; }
-  .has-media > .message-meta { margin: 5px 6px 0; }
-
-  // A quiet icon with a 44px touch area, instead of a 44px circle in every bubble.
-  .message-menu-trigger {
-    position: relative;
-    width: 24px;
-    height: 24px;
-    border-color: transparent;
-    background: transparent;
-    color: var(--swift-text-muted);
-    font-size: 0.85rem;
-    opacity: 1;
-
-    &::after {
-      content: "";
-      position: absolute;
-      inset: -10px;
-    }
-  }
 }
 
 @media (max-width: 620px) and (prefers-reduced-motion: no-preference) {

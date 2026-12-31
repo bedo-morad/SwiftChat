@@ -73,51 +73,16 @@
         <div #scrollableDiv class="message-stream" [appStickToBottom]="streamContent" tabindex="-1" aria-live="polite" (click)="closeMessageMenu()">
           <div #streamContent>
           @for (message of store.messages(); track message.id ?? $index) {
-            <article class="message-row" [class.self-message]="isSelfMessage(message)" [attr.id]="message.id != null ? 'message-' + message.id : null" [attr.data-message-id]="message.id">
-              <div class="message-bubble" [class.has-open-menu]="isMenuFor(message)" [class.has-media]="message.type !== 'TEXT' && message.type !== 'AUDIO' && !!message.media" [class.pinned-highlight]="highlightedMessageId() === message.id">
-                @if (isEditing(message)) {
-                  <app-message-editor [text]="message.content ?? ''" [saving]="isCurrentEditPending()"
-                                      (saved)="saveEdit($event)" (cancelled)="cancelEdit()"/>
-                } @else if (message.type === 'TEXT') {
-                  <span class="message-content">{{ message.content }}</span>
-                } @else if (message.type === 'AUDIO') {
-                  <app-voice-bubble [message]="message" [localUrl]="store.localAudioUrl(message)"
-                                    [sent]="isSelfMessage(message)"/>
-                } @else if (message.media) {
-                  <app-message-image [media]="message.media" [sender]="senderName(message)" [sentAt]="message.createdAt"
-                                     (loaded)="rememberImageSize(message, $event)" (opened)="openImageViewer(message)"/>
-                }
-                @if (!isEditing(message)) {
-                <footer class="message-meta">
-                  @if (message.editedAt) {
-                    <span class="message-edited">edited ·</span>
-                  }
-                  @if (message.id != null) {
-                    <button class="message-menu-trigger" type="button" aria-label="Message actions"
-                            aria-haspopup="menu" [attr.aria-expanded]="isMenuFor(message)"
-                            (click)="toggleMessageMenu(message, $event)">
-                      <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
-                    </button>
-                  }
-                  <time>{{ message.createdAt | date:'HH:mm' }}</time>
-                  @if (message.state === 'SENT') {
-                    <span aria-label="Sent"><i class="fas fa-check" aria-hidden="true"></i></span>
-                  } @else if (message.state === 'SEEN') {
-                    <span class="seen-state" aria-label="Seen">
-                      <i class="fas fa-check" aria-hidden="true"></i>
-                      <i class="fas fa-check second-check" aria-hidden="true"></i>
-                    </span>
-                  }
-                </footer>
-                }
-                @if (isMenuFor(message)) {
-                  <app-message-menu [own]="isSelfMessage(message)" [editable]="isEditable(message)"
-                                    [pinned]="isPinned(message)" [above]="menuAbove()"
-                                    (editChosen)="startEdit(message)" (pinChosen)="togglePinMessage(message)"
-                                    (deleteChosen)="openDeleteConfirm(message)"/>
-                }
-              </div>
-            </article>
+            <app-message-bubble [message]="message" [own]="isOwn(message)" [sender]="senderName(message)"
+                                [pinned]="isPinned(message)" [highlighted]="highlightedMessageId() === message.id"
+                                [menu]="menuOf(message)" [editing]="isEditing(message)"
+                                [saving]="isCurrentEditPending()" [localAudioUrl]="store.localAudioUrl(message)"
+                                (menuToggled)="toggleMessageMenu(message, $event)"
+                                (editChosen)="startEdit(message)" (pinChosen)="togglePinMessage(message)"
+                                (deleteChosen)="openDeleteConfirm(message)"
+                                (editSaved)="saveEdit($event)" (editCancelled)="cancelEdit()"
+                                (imageLoaded)="rememberImageSize(message, $event)"
+                                (imageOpened)="openImageViewer(message)"/>
           }
           @if (typing.chatIds().has(chat.id!)) {
             <app-typing-bubble/>
